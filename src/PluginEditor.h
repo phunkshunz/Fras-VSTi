@@ -12,7 +12,7 @@ public:
     explicit FrasEditor (FrasProcessor&);
     ~FrasEditor() override;
     void resized() override;
-    static constexpr int kW = 1120, kH = 740;
+    static constexpr int kW = 1120, kH = 790;
     FrasProcessor& proc;
 
 private:

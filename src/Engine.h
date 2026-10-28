@@ -15,6 +15,7 @@ struct LanePatch
 {
     bool on = false;
     int fx = FxPop;
+    int cond = geo::CAlltid;
     geo::Shape shape;
     float amt = 0.8f, tone = 0.5f, len = 0.35f;
 };
@@ -25,8 +26,33 @@ struct Patch
     double cycleBeats = 4.0;
     float svang = 0.0f, kaos = 0.0f, makro = 0.5f;
     bool linjar = false;
+    int loopLen = 0;          // DÉJÀ VU: varv
+    float dejavu = 0.0f;
+    bool fyll = false;        // FYLL-knappen
+    int frasTakter = 0;       // automatisk fyll sista takten i varje fras
+    bool kickSparr = false;   // inga hugg där kicken slår
+    float pump = 0.0f;        // effekten duckar mot kicken
     float mix = 1.0f, outGain = 1.0f;
 };
+
+// Samma uträkning i motorn och GUI:t: är fyll på just nu, och hur mycket kaos blir det?
+inline bool fillActive (const Patch& p, double ppq)
+{
+    if (p.fyll) return true;
+    if (p.frasTakter <= 0) return false;
+    const int64_t bar = (int64_t) std::floor (ppq / 4.0);
+    return geo::mod (bar, p.frasTakter) == p.frasTakter - 1;
+}
+
+inline geo::Global makeGlobal (const Patch& p, bool fill)
+{
+    geo::Global g;
+    g.svang = p.svang;
+    g.kaos = juce::jlimit (0.0f, 1.0f, p.kaos + juce::jmax (0.0f, p.makro - 0.6f) * 1.5f + (fill ? 0.35f : 0.0f));
+    g.loopLen = p.loopLen;
+    g.dejavu = p.dejavu;
+    return g;
+}
 
 // Topology-preserving state variable filter (Zavalishin). Stabil även när cutoff hoppar.
 struct Svf
@@ -56,7 +82,11 @@ public:
     std::array<std::atomic<int>, kLanes> hitVertex {};
     std::array<std::atomic<float>, kLanes> envLive {};
     std::atomic<double> cyclesLive { 0.0 };
+    std::atomic<double> ppqLive { 0.0 };
     std::atomic<double> bpmLive { 120.0 };
+    std::atomic<bool> fillLive { false };
+    std::atomic<float> kickLive { 0.0f };
+    std::array<std::atomic<float>, 16> kickMapLive {};
 
     void prepare (double sampleRate, int /*maxBlock*/)
     {
@@ -65,26 +95,29 @@ public:
         for (auto& ch : ring) ch.assign ((size_t) ringLen, 0.0f);
         combLen = (int) (sr * 0.06) + 8;
         for (auto& l : lanes)
-        {
             for (auto& c : l.comb) c.assign ((size_t) combLen, 0.0f);
-            l = LaneState { l.comb };
-        }
-        writePos = 0;
-        haveLast = false;
-        mixSm = 1.0f; outSm = 1.0f;
         atk = 1.0f / (float) (0.0012 * sr);
-        fastRel = (float) std::exp (-1.0 / (0.003 * sr));
+        // kickdetektor: lowpass runt 120 Hz och två följare
+        kLp = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 120.0f / (float) sr);
+        kFastA = 1.0f - std::exp (-1.0f / (0.0005f * (float) sr));
+        kFastR = 1.0f - std::exp (-1.0f / (0.030f * (float) sr));
+        kSlowA = 1.0f - std::exp (-1.0f / (0.030f * (float) sr));
+        kSlowR = 1.0f - std::exp (-1.0f / (0.250f * (float) sr));
+        reset();
     }
 
     void reset()
     {
         for (auto& ch : ring) std::fill (ch.begin(), ch.end(), 0.0f);
-        for (auto& l : lanes)
-        {
-            for (auto& c : l.comb) std::fill (c.begin(), c.end(), 0.0f);
-            l = LaneState { l.comb };
-        }
+        for (auto& l : lanes) l.clear();
+        writePos = 0;
         haveLast = false;
+        mixSm = 1.0f; outSm = 1.0f;
+        kz1 = kz2 = kFast = kSlow = kickEnv = 0.0f; sparGate = 1.0f;
+        sinceKick = 1 << 30;
+        kickMap.fill (0.0f); kickSeen.fill (false); lastKickBar = INT64_MIN;
+        sampleClock = 0;
+        for (auto& t : lastHitAt) t = INT64_MIN / 2;
     }
 
     // ppq = position i kvartsnoter. Kallas med block av godtycklig storlek.
@@ -97,13 +130,16 @@ public:
         const double cyc0 = ppqStart / cycleBeats;
         const double cyc1 = (ppqStart + n * beatsPerSample) / cycleBeats;
         cyclesLive.store (cyc0);
+        ppqLive.store (ppqStart);
         bpmLive.store (bpm);
+
+        // FYLL: knappen eller sista takten i frasen. Under fyll ökar kaoset.
+        const bool fill = fillActive (p, ppqStart);
+        fillLive.store (fill);
 
         // MAKRO: från lugnt till fullt fräs-kaos
         const float depthScale = 0.25f + 1.25f * p.makro;
-        geo::Global gl;
-        gl.svang = p.svang;
-        gl.kaos = juce::jlimit (0.0f, 1.0f, p.kaos + juce::jmax (0.0f, p.makro - 0.6f) * 1.5f);
+        const geo::Global gl = makeGlobal (p, fill);
         const float resBoost = juce::jmax (0.0f, p.makro - 0.5f) * 2.0f;
 
         // Hoppade transporten (loop, scrub)? Då hugger vi inte på hela sträckan.
@@ -117,8 +153,8 @@ public:
 
         for (int li = 0; li < kLanes; ++li)
         {
-            const auto& lp = p.lane[li];
-            auto& ls = lanes[li];
+            const auto& lp = p.lane[(size_t) li];
+            auto& ls = lanes[(size_t) li];
             const int N = juce::jlimit (1, kMaxSides, lp.shape.sides);
             ls.stepSamples = (float) (samplesPerCycle / N);
             if (! lp.on || jumped) continue;
@@ -128,21 +164,21 @@ public:
             for (int64_t g = (int64_t) std::floor (u0) - 1; g <= (int64_t) std::floor (u1) + 1 && nHits < kLanes * 8; ++g)
             {
                 const double t = geo::hitPos (li, g, lp.shape, gl);
-                if (t >= u0 && t < u1 && ! geo::skipped (li, g, gl))
+                if (t >= u0 && t < u1 && ! geo::skipped (li, g, lp.shape, gl) && geo::condPass (lp.cond, g, lp.shape, fill))
                 {
                     const int off = juce::jlimit (0, n - 1, (int) ((t - u0) / (u1 - u0) * n));
-                    hits[nHits++] = { li, off, g, geo::velocity (li, g, N, gl) };
+                    hits[nHits++] = { li, off, g, geo::velocity (li, g, lp.shape, gl) };
                 }
             }
         }
-        // sortera på tid, vid lika vinner lägst lane (LINJÄR)
+        // sortera på tid, vid lika vinner lägst lane (LINJÄR och GRANNE)
         std::sort (hits, hits + nHits, [] (const Hit& a, const Hit& b) { return a.offset != b.offset ? a.offset < b.offset : a.lane < b.lane; });
 
         // blockvärden per lane
         float amtEff[kLanes], fTone[kLanes], q[kLanes], crushBits[kLanes], crushHold[kLanes], combFb[kLanes], combDelay[kLanes];
         for (int li = 0; li < kLanes; ++li)
         {
-            const auto& lp = p.lane[li];
+            const auto& lp = p.lane[(size_t) li];
             amtEff[li] = juce::jlimit (0.0f, 1.0f, lp.amt * depthScale);
             const float t = lp.tone;
             switch (lp.fx)
@@ -160,39 +196,92 @@ public:
 
         const float mixT = p.mix, outT = p.outGain;
         const float smA = 1.0f - std::exp (-1.0f / (0.02f * (float) sr));
+        const float kickRel = (float) std::exp (-1.0 / (0.16 * samplesPerBeat)); // pumpen släpper på en sextondel
+        const int64_t granneWin = (int64_t) (0.5 * samplesPerBeat);              // GRANNE: inom en åttondel
+        const int64_t kickGuard = (int64_t) (0.035 * sr);
+        const float gateA = 1.0f - std::exp (-1.0f / (0.0015f * (float) sr));
         int hi = 0;
 
-        for (int i = 0; i < n; ++i)
+        for (int i = 0; i < n; ++i, ++sampleClock)
         {
-            // starta hugg som faller på detta sample
+            const double ppq = ppqStart + i * beatsPerSample;
+            const float dryL = L[i], dryR = R[i];
+
+            // ---- kickdetektor, och FRÄS lär sig var i takten kicken brukar slå
+            {
+                const int64_t bar = (int64_t) std::floor (ppq / 4.0);
+                if (bar != lastKickBar)
+                {
+                    if (lastKickBar != INT64_MIN && bar == lastKickBar + 1)
+                        for (int b = 0; b < 16; ++b) if (! kickSeen[(size_t) b]) kickMap[(size_t) b] *= 0.6f;
+                    kickSeen.fill (false);
+                    lastKickBar = bar;
+                }
+                const float m = 0.5f * (dryL + dryR);
+                kz1 += (m - kz1) * kLp; kz2 += (kz1 - kz2) * kLp;
+                const float a = std::abs (kz2);
+                kFast += (a - kFast) * (a > kFast ? kFastA : kFastR);
+                kSlow += (a - kSlow) * (a > kSlow ? kSlowA : kSlowR);
+                ++sinceKick;
+                if (kFast > 0.04f && kFast > kSlow * 1.8f && sinceKick > (int64_t) (0.09 * sr))
+                {
+                    sinceKick = 0;
+                    kickEnv = 1.0f;
+                    // detektorn ligger några ms efter, så räkna bakåt till närmaste sextondel
+                    const double pos = (ppq - 0.004 * sr * beatsPerSample) * 4.0;
+                    const int bin = (int) geo::mod ((int64_t) std::llround (pos), 16);
+                    kickSeen[(size_t) bin] = true;
+                    kickMap[(size_t) bin] += (1.0f - kickMap[(size_t) bin]) * 0.5f;
+                }
+                kickEnv *= kickRel;
+            }
+
+            // ---- starta hugg som faller på detta sample
             while (hi < nHits && hits[hi].offset == i)
             {
                 const auto& h = hits[hi++];
+                const auto& lp = p.lane[(size_t) h.lane];
+
+                // GRANNE: bara om formen ovanför nyss huggit
+                if (lp.cond == geo::CGranne)
+                {
+                    const int nb = (h.lane + kLanes - 1) % kLanes;
+                    if (! p.lane[(size_t) nb].on || sampleClock - lastHitAt[(size_t) nb] > granneWin) continue;
+                }
+                // KICK-SPÄRR: inte där kicken brukar slå, och inte precis efter en kick
+                if (p.kickSparr)
+                {
+                    const double pos = ppq * 4.0;
+                    const double r = std::round (pos);
+                    const int bin = (int) geo::mod ((int64_t) r, 16);
+                    if ((kickMap[(size_t) bin] > 0.45f && std::abs (pos - r) < 0.3) || sinceKick < kickGuard) continue;
+                }
                 if (p.linjar)
                 {
                     // linjärt: ett hugg åt gången, inget annat får låta samtidigt
                     bool clash = false;
-                    for (int j = 0; j < hi - 1; ++j) if (hits[j].offset == i) clash = true;
+                    for (int j = 0; j < hi - 1; ++j) if (hits[j].offset == i && lanes[(size_t) hits[j].lane].firedAt == sampleClock) clash = true;
                     if (clash) continue;
-                    for (int o = 0; o < kLanes; ++o) if (o != h.lane) lanes[o].choke();
+                    for (int o = 0; o < kLanes; ++o) if (o != h.lane) lanes[(size_t) o].choke();
                 }
-                trigger (h.lane, p.lane[h.lane], h.vel);
-                hitCount[h.lane].fetch_add (1, std::memory_order_relaxed);
-                const int N = juce::jmax (1, p.lane[h.lane].shape.sides);
-                hitVertex[h.lane].store ((int) (((h.g % N) + N) % N), std::memory_order_relaxed);
+                trigger (h.lane, lp, h.vel);
+                lanes[(size_t) h.lane].firedAt = sampleClock;
+                lastHitAt[(size_t) h.lane] = sampleClock;
+                hitCount[(size_t) h.lane].fetch_add (1, std::memory_order_relaxed);
+                const int N = juce::jmax (1, lp.shape.sides);
+                hitVertex[(size_t) h.lane].store ((int) geo::mod (h.g, N), std::memory_order_relaxed);
             }
 
-            const float dryL = L[i], dryR = R[i];
             ring[0][(size_t) writePos] = dryL;
             ring[1][(size_t) writePos] = dryR;
 
             float x[2] = { dryL, dryR };
             for (int li = 0; li < kLanes; ++li)
             {
-                auto& ls = lanes[li];
-                const auto& lp = p.lane[li];
-                const float e = ls.tick (atk, fastRel);
-                if (e <= 1.0e-5f && ls.idle) continue;
+                auto& ls = lanes[(size_t) li];
+                const auto& lp = p.lane[(size_t) li];
+                const float e = ls.tick (atk);
+                if (ls.idle) continue;
                 const float w = e * amtEff[li] * ls.vel;
                 switch (lp.fx)
                 {
@@ -213,19 +302,50 @@ public:
                         const float g = std::tan (juce::MathConstants<float>::pi * fc / (float) sr);
                         const float k = 1.0f / q[li];
                         const float wet = juce::jmin (1.0f, w * 2.0f);
-                        for (int c = 0; c < 2; ++c) { float hp; ls.svf[c].run (x[c], g, k, hp); x[c] += (hp - x[c]) * wet; }
+                        for (int c = 0; c < 2; ++c) { float hp; ls.svf[(size_t) c].run (x[c], g, k, hp); x[c] += (hp - x[c]) * wet; }
                         break;
                     }
                     case FxStutt:
+                    case FxBak:
                     {
                         const int Ls = ls.sliceLen;
                         if (Ls < 16) break;
                         const int p0 = ls.playPos;
                         const float fade = (float) juce::jmin (48, Ls / 4);
                         const float win = juce::jmin (1.0f, juce::jmin ((float) p0 + 1.0f, (float) (Ls - p0)) / fade);
-                        int idx = ls.sliceStart + p0; if (idx >= ringLen) idx -= ringLen;
+                        const int rel = lp.fx == FxBak ? (Ls - 1 - p0) : p0; // baklänges läser bakifrån
+                        int idx = ls.sliceStart + rel; if (idx >= ringLen) idx -= ringLen;
                         for (int c = 0; c < 2; ++c) { const float s = ring[(size_t) c][(size_t) idx] * win; x[c] += (s - x[c]) * w; }
                         if (++ls.playPos >= Ls) ls.playPos = 0;
+                        break;
+                    }
+                    case FxTejp:
+                    {
+                        // bandet bromsar: läshuvudet går allt långsammare tills det står still
+                        const float prog = juce::jlimit (0.0f, 1.0f, (float) ls.tapeT / (float) juce::jmax (1, ls.tapeLen));
+                        const float rate = std::pow (1.0f - prog, 0.35f + 2.5f * lp.tone);
+                        const float s0 = readRing (0, ls.tapePos), s1 = readRing (1, ls.tapePos);
+                        x[0] += (s0 - x[0]) * w; x[1] += (s1 - x[1]) * w;
+                        ls.tapePos += rate; if (ls.tapePos >= ringLen) ls.tapePos -= ringLen;
+                        ++ls.tapeT;
+                        break;
+                    }
+                    case FxFrys:
+                    {
+                        // två läshuvuden med triangelfönster, förskjutna ett halvt korn: kornet står kvar som en ton
+                        const int G = ls.sliceLen;
+                        if (G < 32) break;
+                        const int pA = ls.playPos, pB = (ls.playPos + G / 2) % G;
+                        const float wA = 1.0f - std::abs (2.0f * (float) pA / (float) G - 1.0f);
+                        const float wB = 1.0f - wA;
+                        int iA = ls.sliceStart + pA; if (iA >= ringLen) iA -= ringLen;
+                        int iB = ls.sliceStart + pB; if (iB >= ringLen) iB -= ringLen;
+                        for (int c = 0; c < 2; ++c)
+                        {
+                            const float s = ring[(size_t) c][(size_t) iA] * wA + ring[(size_t) c][(size_t) iB] * wB;
+                            x[c] += (s - x[c]) * w;
+                        }
+                        if (++ls.playPos >= G) ls.playPos = 0;
                         break;
                     }
                     case FxKrasch:
@@ -269,20 +389,32 @@ public:
 
             mixSm += (mixT - mixSm) * smA;
             outSm += (outT - outSm) * smA;
-            L[i] = (dryL + (x[0] - dryL) * mixSm) * outSm;
-            R[i] = (dryR + (x[1] - dryR) * mixSm) * outSm;
+            // KICK-SPÄRR: en grind som stänger effekten strax före en inlärd kick och öppnar efter
+            float gateT = 1.0f;
+            if (p.kickSparr)
+            {
+                const double pos = ppq * 4.0;
+                const double r = std::round (pos);
+                const int bin = (int) geo::mod ((int64_t) r, 16);
+                if ((kickMap[(size_t) bin] > 0.45f && pos > r - 0.05 && pos < r + 0.22) || sinceKick < kickGuard) gateT = 0.0f;
+            }
+            sparGate += (gateT - sparGate) * gateA;
+
+            // KICK-PUMP: kicken trycker undan effekten och går igenom torr
+            const float wetMix = mixSm * (1.0f - p.pump * kickEnv) * sparGate;
+            L[i] = (dryL + (x[0] - dryL) * wetMix) * outSm;
+            R[i] = (dryR + (x[1] - dryR) * wetMix) * outSm;
             if (++writePos >= ringLen) writePos = 0;
         }
 
-        for (int li = 0; li < kLanes; ++li) envLive[li].store (lanes[li].env, std::memory_order_relaxed);
+        for (int li = 0; li < kLanes; ++li) envLive[(size_t) li].store (lanes[(size_t) li].env, std::memory_order_relaxed);
+        for (int b = 0; b < 16; ++b) kickMapLive[(size_t) b].store (kickMap[(size_t) b], std::memory_order_relaxed);
+        kickLive.store (kickEnv, std::memory_order_relaxed);
     }
 
 private:
     struct LaneState
     {
-        explicit LaneState (std::array<std::vector<float>, 2>& keep) { comb.swap (keep); }
-        LaneState() = default;
-
         std::array<Svf, 2> svf;
         std::array<std::vector<float>, 2> comb;
         int combPos = 0;
@@ -294,8 +426,19 @@ private:
         float stepSamples = 1000.0f;
         int sliceStart = 0, sliceLen = 0, playPos = 0;
         float holdCount = 0.0f, held[2] { 0, 0 };
+        double tapePos = 0.0; int tapeT = 0, tapeLen = 1;
+        int64_t firedAt = INT64_MIN;
 
-        inline float tick (float atk, float /*fastRel*/)
+        void clear()
+        {
+            for (auto& s : svf) s.reset();
+            for (auto& c : comb) std::fill (c.begin(), c.end(), 0.0f);
+            combPos = 0; env = 0.0f; vel = 1.0f; stage = 0; holdLeft = 0; idle = true;
+            sliceStart = sliceLen = playPos = 0; holdCount = 0.0f; held[0] = held[1] = 0.0f;
+            tapePos = 0.0; tapeT = 0; tapeLen = 1; firedAt = INT64_MIN;
+        }
+
+        inline float tick (float atk)
         {
             switch (stage)
             {
@@ -304,20 +447,30 @@ private:
                 case 3: env *= relCoef; if (env < 1.0e-4f) { env = 0.0f; stage = 0; } break;
                 default: break;
             }
-            idle = (stage == 0 && env == 0.0f);
+            idle = stage == 0;
             return env;
         }
         void choke() { if (stage != 0) { stage = 3; relCoef = juce::jmin (relCoef, 0.993f); } }
     };
 
+    inline float readRing (int c, double pos) const
+    {
+        const int i0 = (int) pos;
+        const float fr = (float) (pos - i0);
+        const int i1 = i0 + 1 >= ringLen ? 0 : i0 + 1;
+        const auto& b = ring[(size_t) c];
+        return b[(size_t) i0] + (b[(size_t) i1] - b[(size_t) i0]) * fr;
+    }
+
     void trigger (int li, const LanePatch& lp, float vel)
     {
-        auto& ls = lanes[li];
+        auto& ls = lanes[(size_t) li];
         const float stepLen = ls.stepSamples * lp.len;  // Längd = del av avståndet mellan hörnen
         ls.vel = vel;
         ls.stage = 1;
         ls.idle = false;
-        const bool holdType = lp.fx == FxStutt || lp.fx == FxTyst || lp.fx == FxKrasch;
+        const bool holdType = lp.fx == FxStutt || lp.fx == FxTyst || lp.fx == FxKrasch
+                           || lp.fx == FxTejp || lp.fx == FxBak || lp.fx == FxFrys;
         if (holdType)
         {
             ls.holdLeft = (int) juce::jmax (8.0f, stepLen);
@@ -328,7 +481,7 @@ private:
             ls.holdLeft = 0;
             ls.relCoef = (float) std::exp (-1.0 / juce::jmax (0.004 * sr, (double) stepLen * 0.45));
         }
-        if (lp.fx == FxStutt)
+        if (lp.fx == FxStutt || lp.fx == FxBak)
         {
             // Ton väljer bitens längd: 1/64 till 1/4 not, synkat till tempot
             const int idx = juce::jlimit (0, 4, (int) std::round (lp.tone * 4.0f));
@@ -337,14 +490,36 @@ private:
             ls.sliceStart = writePos - ls.sliceLen; if (ls.sliceStart < 0) ls.sliceStart += ringLen;
             ls.playPos = 0;
         }
+        else if (lp.fx == FxFrys)
+        {
+            // Ton väljer kornets längd: 10 till 120 ms
+            ls.sliceLen = juce::jlimit (32, ringLen / 2, (int) ((0.010 + 0.110 * lp.tone) * sr));
+            ls.sliceStart = writePos - ls.sliceLen; if (ls.sliceStart < 0) ls.sliceStart += ringLen;
+            ls.playPos = 0;
+        }
+        else if (lp.fx == FxTejp)
+        {
+            ls.tapePos = (double) writePos;
+            ls.tapeT = 0;
+            ls.tapeLen = ls.holdLeft;
+        }
     }
 
-private:
     double sr = 44100.0, samplesPerBeat = 22050.0;
     std::array<std::vector<float>, 2> ring;
-    int ringLen = 0, writePos = 0, combLen = 0;
+    int ringLen = 1, writePos = 0, combLen = 1;
     std::array<LaneState, kLanes> lanes;
+    std::array<int64_t, kLanes> lastHitAt {};
+    int64_t sampleClock = 0;
     bool haveLast = false; double lastCyc = 0.0;
-    float mixSm = 1.0f, outSm = 1.0f, atk = 0.01f, fastRel = 0.99f;
+    float mixSm = 1.0f, outSm = 1.0f, atk = 0.01f;
+
+    // kick
+    float kLp = 0.01f, kFastA = 0.1f, kFastR = 0.001f, kSlowA = 0.001f, kSlowR = 0.0001f;
+    float kz1 = 0, kz2 = 0, kFast = 0, kSlow = 0, kickEnv = 0, sparGate = 1.0f;
+    int64_t sinceKick = 1 << 30;
+    std::array<float, 16> kickMap {};
+    std::array<bool, 16> kickSeen {};
+    int64_t lastKickBar = INT64_MIN;
 };
 } // namespace fr

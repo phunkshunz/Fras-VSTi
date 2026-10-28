@@ -40,13 +40,24 @@ Högerklicka på zip-filen och välj **Extrahera alla**. Dubbelklicka på **inst
 - Remsan under hjulet visar samma sak som ett trumprogram, 32 rutor per varv.
 
 ### En form (FORM 1–4)
-- **Effekt:** POP (resonant lowpass som smäller), SKÄR (highpass-hugg), STUTT (hackar och upprepar), KRASCH (bitkross), KAM (metalliskt kamfilter) och TYST (hål i ljudet).
+- **Effekt:** POP (resonant lowpass som smäller), SKÄR (highpass-hugg), STUTT (hackar och upprepar), KRASCH (bitkross), KAM (metalliskt kamfilter), TYST (hål i ljudet), TEJPSTOPP (bandet bromsar in), BAKLÄNGES (senaste biten baklänges) och FRYS (ett litet korn fryses till en ton).
+- **Villkor:** när formen får hugga. ALLTID, 1:2 och 2:2 (varannat varv), 1:4 till 4:4 (ett varv av fyra), FYLL, EJ FYLL och GRANNE (bara när formen ovanför nyss huggit, så att formerna svarar varandra).
 - **Hörn:** antal hugg per varv, 1 till 16.
 - **Vrid:** flyttar alla hugg. Två likadana former med olika vridning blir call and response.
 - **Snurr:** formen roterar av sig själv. Grooven förändras långsamt över tid.
 - **Djup, Ton, Längd:** hur hårt, vilken färg (cutoff, bitlängd, tonhöjd, krossgrad) och hur länge hugget håller.
 - Formerna ligger i serie: form 1 → 2 → 3 → 4.
 - Tärningen slumpar formen.
+
+### Organiserat kaos
+- **DÉJÀ VU och LOOP:** låser kaoset i en loop på 1–16 varv. På 100 % kommer exakt samma stök tillbaka varje loop, så det blir en groove. På 0 % är det nytt varje varv. Däremellan byts ett hörn här och där ut, så att loopen långsamt muterar.
+- **FYLL:** mer kaos, och former med villkoret FYLL vaknar. Mappa knappen till en MIDI-kontroll för live-fills.
+- **FRASFYLL:** slår på FYLL automatiskt sista takten i var 2:a, 4:e, 8:e eller 16:e takt.
+
+### Kicken styr
+- FRÄS lyssnar efter kicken och lär sig var i takten den slår. Det syns på **KICK**-raden i remsan.
+- **KICK-SPÄRR:** inga hugg där kicken slår. Kicken går igenom helt torr och stöket hamnar runt den.
+- **PUMP:** effekten duckar mot kicken och släpper på en sextondel.
 
 ### Globalt
 - **LINJÄR:** ett hugg åt gången. Ett nytt hugg tystar de andra, som linjärt trumspel. Studsigt och funkigt.
@@ -56,7 +67,7 @@ Högerklicka på zip-filen och välj **Extrahera alla**. Dubbelklicka på **inst
 - **ALLT:** slumpar ett helt nytt läge. **Mix** och **Ut** uppe till höger.
 
 ### Presets
-24 lägen i fyra kategorier: FUNK, STÖK, LINJÄRT och FABRIK.
+34 lägen i sex kategorier: FUNK, STÖK, LINJÄRT, FABRIK, DÉJÀ VU och KICKEN STYR.
 
 Klicka på FRÄS-loggan för att läsa om Docklands, båtvarvet där allt började.
 

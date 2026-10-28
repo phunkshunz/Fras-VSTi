@@ -43,12 +43,19 @@ Patch FrasProcessor::readPatch() const
         l.amt = pv (apvts, lid (i, "amt"));
         l.tone = pv (apvts, lid (i, "tone"));
         l.len = pv (apvts, lid (i, "len"));
+        l.cond = juce::jlimit (0, geo::CondCount - 1, (int) pv (apvts, lid (i, "cond")));
     }
     p.cycleBeats = taktBeats ((int) pv (apvts, "takt"));
     p.svang = pv (apvts, "svang");
     p.kaos = pv (apvts, "kaos");
     p.makro = pv (apvts, "makro");
     p.linjar = pv (apvts, "linjar") > 0.5f;
+    p.loopLen = loopVarv ((int) pv (apvts, "loop"));
+    p.dejavu = pv (apvts, "dejavu");
+    p.fyll = pv (apvts, "fyll") > 0.5f;
+    p.frasTakter = frasTakter ((int) pv (apvts, "frasfyll"));
+    p.kickSparr = pv (apvts, "kspar") > 0.5f;
+    p.pump = pv (apvts, "pump");
     p.mix = pv (apvts, "mix");
     p.outGain = juce::Decibels::decibelsToGain (pv (apvts, "ut"));
     return p;
@@ -113,12 +120,18 @@ void FrasProcessor::applyPreset (int index)
         setParam (lid (i, "amt"), l.amt);
         setParam (lid (i, "tone"), l.tone);
         setParam (lid (i, "len"), l.len);
+        setParam (lid (i, "cond"), (float) l.cond);
     }
     setParam ("takt", (float) pr.takt);
     setParam ("svang", pr.svang);
     setParam ("kaos", pr.kaos);
     setParam ("makro", pr.makro);
     setParam ("linjar", pr.linjar ? 1.0f : 0.0f);
+    setParam ("loop", (float) pr.loop);
+    setParam ("dejavu", pr.dejavu);
+    setParam ("frasfyll", (float) pr.fras);
+    setParam ("kspar", pr.kspar ? 1.0f : 0.0f);
+    setParam ("pump", pr.pump);
     currentPreset.store (index);
 }
 
@@ -135,6 +148,9 @@ void FrasProcessor::randomiseLane (int i)
     setParam (lid (i, "amt"), 0.5f + 0.45f * r.nextFloat());
     setParam (lid (i, "tone"), 0.15f + 0.75f * r.nextFloat());
     setParam (lid (i, "len"), 0.15f + 0.55f * r.nextFloat());
+    // oftast ALLTID, ibland ett villkor som ger frasstruktur
+    static const int conds[] = { 0, 0, 0, 0, 1, 2, 3, 6, 8, 9 };
+    setParam (lid (i, "cond"), (float) conds[r.nextInt (10)]);
     currentPreset.store (-1);
 }
 
@@ -150,6 +166,10 @@ void FrasProcessor::randomiseAll()
     setParam ("svang", r.nextFloat() < 0.5f ? 0.0f : 0.2f + 0.4f * r.nextFloat());
     setParam ("kaos", r.nextFloat() * r.nextFloat() * 0.5f);
     setParam ("linjar", r.nextFloat() < 0.35f ? 1.0f : 0.0f);
+    setParam ("loop", (float) (1 + r.nextInt (4)));
+    setParam ("dejavu", r.nextFloat() < 0.3f ? 0.0f : 0.5f + 0.5f * r.nextFloat());
+    setParam ("frasfyll", r.nextFloat() < 0.5f ? 0.0f : (float) (2 + r.nextInt (2)));
+    setParam (lid (0, "cond"), 0.0f); // form 1 hugger alltid, så finns det en grund
     currentPreset.store (-1);
 }
 

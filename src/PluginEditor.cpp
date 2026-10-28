@@ -20,13 +20,6 @@ juce::Colour laneColour (int i)
 // Formens storlek i hjulet: form 1 ytterst
 float laneRadius (int i) { static const float r[] = { 1.0f, 0.8f, 0.6f, 0.42f }; return r[juce::jlimit (0, 3, i)]; }
 
-geo::Global globalFrom (const Patch& p)
-{
-    geo::Global g;
-    g.svang = p.svang;
-    g.kaos = juce::jlimit (0.0f, 1.0f, p.kaos + juce::jmax (0.0f, p.makro - 0.6f) * 1.5f);
-    return g;
-}
 
 //==============================================================================
 class DiceButton : public juce::Button
@@ -87,7 +80,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto patch = proc.readPatch();
-        const auto gl = globalFrom (patch);
+        fillNow = proc.engine.fillLive.load();
+        const auto gl = makeGlobal (patch, fillNow);
         const double cycles = proc.engine.cyclesLive.load();
         const double frac = cycles - std::floor (cycles);
 
@@ -102,6 +96,13 @@ public:
         // ringar och prickar
         g.setColour (line2);
         g.drawEllipse (juce::Rectangle<float> (R * 2, R * 2).withCentre (c), 1.2f);
+        // kicken blinkar i ytterringen
+        const float kick = proc.engine.kickLive.load();
+        if (kick > 0.02f)
+        {
+            g.setColour (text.withAlpha (0.35f * kick));
+            g.drawEllipse (juce::Rectangle<float> (R * 2 + 8, R * 2 + 8).withCentre (c), 1.0f + 3.0f * kick);
+        }
         g.setColour (line);
         for (float k : { 0.8f, 0.6f, 0.42f }) g.drawEllipse (juce::Rectangle<float> (R * 2 * k, R * 2 * k).withCentre (c), 0.8f);
         for (int i = 0; i < 16; ++i)
@@ -149,6 +150,20 @@ public:
         String sub = "BPM  " + String::fromUTF8 ("·") + "  " + taktNames()[(int) proc.apvts.getRawParameterValue ("takt")->load()].toUpperCase();
         if (patch.linjar) sub << "  " << String::fromUTF8 ("·  LINJÄR");
         g.drawText (sub, mid.withTrimmedTop (50).withTrimmedBottom (8), juce::Justification::centred);
+        if (fillNow)
+        {
+            auto badge = juce::Rectangle<float> (58, 18).withCentre ({ c.x, mid.getY() - 6 });
+            g.setColour (sodium); g.fillRoundedRectangle (badge, 4.0f);
+            g.setColour (ground); g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+            g.drawText ("FYLL", badge, juce::Justification::centred);
+        }
+        if (patch.loopLen > 0 && patch.dejavu > 0.0f)
+        {
+            g.setColour (violet.withAlpha (0.8f));
+            g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+            g.drawText (String::fromUTF8 ("DÉJÀ VU ") + String (juce::roundToInt (patch.dejavu * 100)) + "%  /  " + String (patch.loopLen) + " VARV",
+                        juce::Rectangle<float> (200, 14).withCentre ({ c.x, mid.getBottom() + 4 }), juce::Justification::centred);
+        }
 
         if (! proc.playingLive.load())
         {
@@ -180,7 +195,7 @@ private:
         {
             const int64_t gg = g0 + k;
             pts.push_back (polar (c, r, geo::vertexAngle (li, gg, lp.shape, gl, cycles)));
-            skip.push_back (geo::skipped (li, gg, gl));
+            skip.push_back (geo::skipped (li, gg, lp.shape, gl) || ! geo::condPass (lp.cond, gg, lp.shape, fillNow));
             ids.push_back (gg);
         }
         // sortera hörnen runt cirkeln så att formen ritas rätt
@@ -240,6 +255,7 @@ private:
 
     FrasProcessor& proc;
     Flash& flash;
+    bool fillNow = false;
 };
 
 //==============================================================================
@@ -252,14 +268,15 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto patch = proc.readPatch();
-        const auto gl = globalFrom (patch);
+        const bool fill = proc.engine.fillLive.load();
+        const auto gl = makeGlobal (patch, fill);
         const double cycles = proc.engine.cyclesLive.load();
         const double base = std::floor (cycles);
         constexpr int cells = 32;
 
         auto r = getLocalBounds().toFloat();
         const float labelW = 64.0f;
-        const float rowH = r.getHeight() / kLanes;
+        const float rowH = r.getHeight() / (kLanes + 1);
         const float cw = (r.getWidth() - labelW) / cells;
 
         for (int li = 0; li < kLanes; ++li)
@@ -283,7 +300,15 @@ public:
                     const double t = geo::hitPos (li, gg, lp.shape, gl);
                     if (t < u0 || t >= u1) continue;
                     const int cell = juce::jlimit (0, cells - 1, (int) ((t - u0) / (u1 - u0) * cells));
-                    if (geo::skipped (li, gg, gl)) sk[(size_t) cell] = true; else on[(size_t) cell] = true;
+                    bool blocked = geo::skipped (li, gg, lp.shape, gl) || ! geo::condPass (lp.cond, gg, lp.shape, fill);
+                    if (patch.kickSparr)
+                    {
+                        // samma regel som i motorn: inga hugg där kicken brukar slå
+                        const double pos = (base + (t - u0) / (u1 - u0)) * patch.cycleBeats * 4.0;
+                        const double rr = std::round (pos);
+                        if (proc.engine.kickMapLive[(size_t) geo::mod ((int64_t) rr, 16)].load() > 0.45f && std::abs (pos - rr) < 0.3) blocked = true;
+                    }
+                    if (blocked) sk[(size_t) cell] = true; else on[(size_t) cell] = true;
                 }
             }
             for (int k = 0; k < cells; ++k)
@@ -306,6 +331,32 @@ public:
                 }
             }
         }
+        // KICK-raden: var FRÄS har hört kicken slå (en takt, sextondelar)
+        {
+            auto row = juce::Rectangle<float> (r.getX(), r.getY() + kLanes * rowH, r.getWidth(), rowH);
+            g.setColour (patch.kickSparr ? text : muted);
+            g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
+            g.drawText ("KICK", row.withWidth (labelW), juce::Justification::centredLeft);
+            const double barsPerCycle = patch.cycleBeats / 4.0;
+            const int binsShown = juce::jlimit (8, 32, (int) (16 * barsPerCycle));
+            const float bw = (r.getWidth() - labelW) / (float) binsShown;
+            for (int k = 0; k < binsShown; ++k)
+            {
+                const float v = proc.engine.kickMapLive[(size_t) (k % 16)].load();
+                auto cell = juce::Rectangle<float> (r.getX() + labelW + k * bw, row.getY(), bw, rowH).reduced (2.0f, rowH * 0.28f);
+                if (v > 0.1f)
+                {
+                    g.setColour (text.withAlpha (0.15f + 0.7f * v));
+                    g.fillRoundedRectangle (cell, 2.5f);
+                }
+                else
+                {
+                    g.setColour (line2);
+                    g.fillEllipse (juce::Rectangle<float> (2.5f, 2.5f).withCentre (cell.getCentre()));
+                }
+            }
+        }
+
         // spelhuvud
         const float x = r.getX() + labelW + (float) (cycles - base) * (r.getWidth() - labelW);
         g.setColour (text.withAlpha (0.6f));
@@ -336,6 +387,13 @@ public:
         fxAtt = std::make_unique<ComboAtt> (proc.apvts, lid (li, "fx"), fx);
         fx.onChange = [this] { fx.setTooltip (fxHelp()[fx.getSelectedItemIndex()]); repaint(); };
         addAndMakeVisible (fx);
+
+        cond.addItemList (condNames(), 1);
+        cond.setColour (juce::ComboBox::arrowColourId, col);
+        condAtt = std::make_unique<ComboAtt> (proc.apvts, lid (li, "cond"), cond);
+        cond.onChange = [this] { cond.setTooltip (condHelp()[cond.getSelectedItemIndex()]); repaint(); };
+        cond.setTooltip (String::fromUTF8 ("Villkor: när formen får hugga"));
+        addAndMakeVisible (cond);
 
         dice.onClick = [this] { dice.roll(); proc.randomiseLane (li); };
         addAndMakeVisible (dice);
@@ -370,7 +428,8 @@ public:
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.5f));
         const int fxi = juce::jlimit (0, FxCount - 1, fx.getSelectedItemIndex());
-        g.drawText (fxHelp()[fxi], helpArea, juce::Justification::centredLeft, true);
+        const int ci = juce::jlimit (0, geo::CondCount - 1, cond.getSelectedItemIndex());
+        g.drawFittedText (ci > 0 ? condHelp()[ci] : fxHelp()[fxi], helpArea, juce::Justification::centredLeft, 2, 0.9f);
     }
 
     void resized() override
@@ -379,7 +438,9 @@ public:
         auto top = r.removeFromTop (26);
         onBtn.setBounds (top.removeFromLeft (84));
         top.removeFromLeft (8);
-        fx.setBounds (top.removeFromLeft (110));
+        fx.setBounds (top.removeFromLeft (112));
+        top.removeFromLeft (6);
+        cond.setBounds (top.removeFromLeft (88));
         dice.setBounds (top.removeFromRight (26));
         top.removeFromLeft (10); top.removeFromRight (6);
         helpArea = top;
@@ -392,11 +453,11 @@ private:
     FrasProcessor& proc;
     int li;
     juce::TextButton onBtn;
-    juce::ComboBox fx;
+    juce::ComboBox fx, cond;
     DiceButton dice { String::fromUTF8 ("Slumpa den här formen") };
     std::array<Knob, 6> knobs;
     std::unique_ptr<ButtonAtt> onAtt;
-    std::unique_ptr<ComboAtt> fxAtt;
+    std::unique_ptr<ComboAtt> fxAtt, condAtt;
     juce::Rectangle<int> helpArea;
 };
 } // namespace
@@ -438,7 +499,36 @@ public:
         svang.slider.setTooltip (String::fromUTF8 ("Släpar vartannat hugg: funk och ghost-känsla"));
         kaos.slider.setTooltip (String::fromUTF8 ("Hörnen hoppar lite och hugg faller bort, nytt varje varv"));
         makro.slider.setTooltip (String::fromUTF8 ("En ratt för allt: från lugn fyrkant till fullt fräs-kaos"));
-        for (auto* k : { &mix, &ut, &svang, &kaos, &makro }) addAndMakeVisible (*k);
+        dejavu.attach (proc.apvts, "dejavu", String::fromUTF8 ("DÉJÀ VU"));
+        pump.attach (proc.apvts, "pump", "PUMP");
+        dejavu.setAccent (violet); pump.setAccent (concrete);
+        dejavu.slider.setTooltip (String::fromUTF8 ("Låser kaoset i en loop. 100 % = samma stök varje loop, 0 % = nytt varje varv"));
+        pump.slider.setTooltip (String::fromUTF8 ("Kicken trycker undan effekten och går igenom torr"));
+        for (auto* k : { &mix, &ut, &svang, &kaos, &makro, &dejavu, &pump }) addAndMakeVisible (*k);
+
+        loop.addItemList (loopNames(), 1);
+        loopAtt = std::make_unique<ComboAtt> (proc.apvts, "loop", loop);
+        loop.setTooltip (String::fromUTF8 ("Hur många varv DÉJÀ VU-loopen är"));
+        loop.setColour (juce::ComboBox::arrowColourId, violet);
+        addAndMakeVisible (loop);
+
+        fras.addItemList (frasNames(), 1);
+        frasAtt = std::make_unique<ComboAtt> (proc.apvts, "frasfyll", fras);
+        fras.setTooltip (String::fromUTF8 ("Slår på FYLL automatiskt sista takten i varje fras"));
+        addAndMakeVisible (fras);
+
+        fyll.setButtonText ("FYLL");
+        fyll.setClickingTogglesState (true);
+        fyll.setTooltip (String::fromUTF8 ("Fyll: mer kaos, och former med villkor FYLL hugger. Mappa till en MIDI-knapp för live"));
+        fyllAtt = std::make_unique<ButtonAtt> (proc.apvts, "fyll", fyll);
+        addAndMakeVisible (fyll);
+
+        kspar.setButtonText (String::fromUTF8 ("KICK-SPÄRR"));
+        kspar.setClickingTogglesState (true);
+        kspar.setColour (juce::TextButton::buttonOnColourId, concrete);
+        kspar.setTooltip (String::fromUTF8 ("Inga hugg där kicken slår. FRÄS lär sig var kicken ligger (KICK-raden i remsan)"));
+        ksparAtt = std::make_unique<ButtonAtt> (proc.apvts, "kspar", kspar);
+        addAndMakeVisible (kspar);
 
         takt.addItemList (taktNames(), 1);
         taktAtt = std::make_unique<ComboAtt> (proc.apvts, "takt", takt);
@@ -508,7 +598,7 @@ public:
         stripArea = left;
         strip.setBounds (stripArea.reduced (12, 10));
 
-        globalArea = r.removeFromBottom (128);
+        globalArea = r.removeFromBottom (170);
         r.removeFromBottom (10);
         const int lh = (r.getHeight() - 3 * 8) / kLanes;
         for (int i = 0; i < kLanes; ++i)
@@ -518,15 +608,21 @@ public:
         }
 
         auto ga = globalArea.reduced (12, 10);
-        auto col = ga.removeFromLeft (110);
-        takt.setBounds (col.removeFromTop (28));
-        col.removeFromTop (12);
-        linjar.setBounds (col.removeFromTop (30));
-        ga.removeFromLeft (12);
-        const int w = ga.getWidth() / 4;
-        svang.setBounds (ga.removeFromLeft (w));
-        kaos.setBounds (ga.removeFromLeft (w));
-        makro.setBounds (ga.withTrimmedTop (-6));
+        auto colA = ga.removeFromLeft (108);
+        takt.setBounds (colA.removeFromTop (28)); colA.removeFromTop (10);
+        linjar.setBounds (colA.removeFromTop (30)); colA.removeFromTop (10);
+        kspar.setBounds (colA.removeFromTop (30));
+        ga.removeFromLeft (10);
+        auto colB = ga.removeFromLeft (108);
+        loop.setBounds (colB.removeFromTop (28)); colB.removeFromTop (10);
+        fyll.setBounds (colB.removeFromTop (30)); colB.removeFromTop (10);
+        fras.setBounds (colB.removeFromTop (30));
+        ga.removeFromLeft (8);
+        auto grid = ga.removeFromLeft (juce::jmin (150, ga.getWidth() / 2));
+        auto rowA = grid.removeFromTop (grid.getHeight() / 2), rowB = grid;
+        svang.setBounds (rowA.removeFromLeft (rowA.getWidth() / 2)); kaos.setBounds (rowA);
+        dejavu.setBounds (rowB.removeFromLeft (rowB.getWidth() / 2)); pump.setBounds (rowB);
+        makro.setBounds (ga.reduced (4, 0));
 
         about->setBounds (getLocalBounds());
     }
@@ -576,9 +672,11 @@ private:
     juce::ComboBox presetBox, takt;
     juce::TextButton prev, next, linjar;
     DiceButton allt { String::fromUTF8 ("Slumpa ett helt nytt läge"), "ALLT" };
-    Knob mix, ut, svang, kaos, makro;
-    std::unique_ptr<ComboAtt> taktAtt;
-    std::unique_ptr<ButtonAtt> linjarAtt;
+    Knob mix, ut, svang, kaos, makro, dejavu, pump;
+    juce::ComboBox loop, fras;
+    juce::TextButton fyll, kspar;
+    std::unique_ptr<ComboAtt> taktAtt, loopAtt, frasAtt;
+    std::unique_ptr<ButtonAtt> linjarAtt, fyllAtt, ksparAtt;
     std::unique_ptr<AboutOverlay> about;
     juce::TooltipWindow tips { this, 600 };
     juce::Rectangle<int> wheelArea, stripArea, globalArea, logoArea;

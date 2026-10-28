@@ -12,11 +12,11 @@ constexpr int kMaxSides = 16;
 inline juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
 
 // Effekterna en form kan hugga med
-enum Fx { FxPop = 0, FxSkar, FxStutt, FxKrasch, FxKam, FxTyst, FxCount };
+enum Fx { FxPop = 0, FxSkar, FxStutt, FxKrasch, FxKam, FxTyst, FxTejp, FxBak, FxFrys, FxCount };
 
 inline const juce::StringArray& fxNames()
 {
-    static const juce::StringArray n { "POP", u8 ("SKÄR"), "STUTT", "KRASCH", "KAM", "TYST" };
+    static const juce::StringArray n { "POP", u8 ("SKÄR"), "STUTT", "KRASCH", "KAM", "TYST", "TEJPSTOPP", u8 ("BAKLÄNGES"), "FRYS" };
     return n;
 }
 
@@ -28,7 +28,10 @@ inline const juce::StringArray& fxHelp()
         u8 ("Hackar upp en bit ljud och upprepar den"),
         u8 ("Bitkross och sänkt samplerate"),
         u8 ("Kamfilter med tonhöjd, metalliskt"),
-        u8 ("Tystar ljudet: hål i grooven")
+        u8 ("Tystar ljudet: hål i grooven"),
+        u8 ("Bandet bromsar in. Ton = hur snabbt"),
+        u8 ("Spelar senaste biten baklänges"),
+        u8 ("Fryser ett litet korn till en ton som står kvar")
     };
     return n;
 }
@@ -40,6 +43,40 @@ inline const juce::StringArray& taktNames()
     return n;
 }
 inline double taktBeats (int i) { static const double b[] = { 2.0, 4.0, 8.0, 16.0 }; return b[juce::jlimit (0, 3, i)]; }
+
+// Villkor per form (efter Elektrons trig conditions)
+inline const juce::StringArray& condNames()
+{
+    static const juce::StringArray n { "ALLTID", "1:2", "2:2", "1:4", "2:4", "3:4", "4:4", "FYLL", "EJ FYLL", "GRANNE" };
+    return n;
+}
+inline const juce::StringArray& condHelp()
+{
+    static const juce::StringArray n {
+        u8 ("Hugger varje varv"),
+        u8 ("Bara första varvet av två"), u8 ("Bara andra varvet av två"),
+        u8 ("Bara varv 1 av 4"), u8 ("Bara varv 2 av 4"), u8 ("Bara varv 3 av 4"), u8 ("Bara varv 4 av 4"),
+        u8 ("Bara när FYLL är på"), u8 ("Bara när FYLL är av"),
+        u8 ("Bara när formen ovanför nyss huggit")
+    };
+    return n;
+}
+
+// DÉJÀ VU: hur många varv kaoset upprepas över
+inline const juce::StringArray& loopNames()
+{
+    static const juce::StringArray n { "LOOP AV", "1 varv", "2 varv", "4 varv", "8 varv", "16 varv" };
+    return n;
+}
+inline int loopVarv (int i) { static const int v[] = { 0, 1, 2, 4, 8, 16 }; return v[juce::jlimit (0, 5, i)]; }
+
+// Automatisk fyll sista takten i varje fras
+inline const juce::StringArray& frasNames()
+{
+    static const juce::StringArray n { "FRASFYLL AV", "var 2:a takt", "var 4:e takt", "var 8:e takt", "var 16:e takt" };
+    return n;
+}
+inline int frasTakter (int i) { static const int v[] = { 0, 2, 4, 8, 16 }; return v[juce::jlimit (0, 4, i)]; }
 
 inline juce::String lid (int lane, const char* name) { return "l" + juce::String (lane + 1) + "_" + name; }
 
@@ -65,6 +102,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { lid (i, "spin"), 1 }, n + "Snurr", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, bip));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { lid (i, "amt"), 1 }, n + "Djup", NormalisableRange<float> (0.0f, 1.0f), 0.8f, pct));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { lid (i, "tone"), 1 }, n + "Ton", NormalisableRange<float> (0.0f, 1.0f), 0.5f, pct));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { lid (i, "cond"), 2 }, n + "Villkor", condNames(), 0));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { lid (i, "len"), 1 }, n + "Langd", NormalisableRange<float> (0.02f, 1.0f, 0.0f, 0.6f), 0.35f, pct));
     }
 
@@ -73,6 +111,12 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "kaos", 1 }, "Kaos", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "makro", 1 }, "Makro", NormalisableRange<float> (0.0f, 1.0f), 0.5f, pct));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "linjar", 1 }, "Linjar", false));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "loop", 2 }, "Loop", loopNames(), 2));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "dejavu", 2 }, "Deja vu", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "fyll", 2 }, "Fyll", false));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "frasfyll", 2 }, "Frasfyll", frasNames(), 0));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "kspar", 2 }, "Kickspar", false));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "pump", 2 }, "Pump", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mix", 1 }, "Mix", NormalisableRange<float> (0.0f, 1.0f), 1.0f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ut", 1 }, "Ut", NormalisableRange<float> (-24.0f, 12.0f), 0.0f,
                AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " dB"; })));
