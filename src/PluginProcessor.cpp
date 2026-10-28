@@ -1,0 +1,176 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace fr;
+
+FrasProcessor::FrasProcessor()
+    : AudioProcessor (BusesProperties()
+                          .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "FRAS", createLayout())
+{
+}
+
+bool FrasProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto out = layouts.getMainOutputChannelSet();
+    if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono()) return false;
+    return layouts.getMainInputChannelSet() == out;
+}
+
+void FrasProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    engine.prepare (sampleRate, samplesPerBlock);
+    monoBuf.assign ((size_t) juce::jmax (8192, samplesPerBlock * 2), 0.0f);
+}
+
+static float pv (const juce::AudioProcessorValueTreeState& s, const juce::String& id)
+{
+    return s.getRawParameterValue (id)->load();
+}
+
+Patch FrasProcessor::readPatch() const
+{
+    Patch p;
+    for (int i = 0; i < kLanes; ++i)
+    {
+        auto& l = p.lane[(size_t) i];
+        l.on = pv (apvts, lid (i, "on")) > 0.5f;
+        l.fx = juce::jlimit (0, FxCount - 1, (int) pv (apvts, lid (i, "fx")));
+        l.shape.sides = juce::jlimit (1, kMaxSides, (int) std::round (pv (apvts, lid (i, "sides"))));
+        l.shape.rot = pv (apvts, lid (i, "rot"));
+        l.shape.spin = pv (apvts, lid (i, "spin"));
+        l.amt = pv (apvts, lid (i, "amt"));
+        l.tone = pv (apvts, lid (i, "tone"));
+        l.len = pv (apvts, lid (i, "len"));
+    }
+    p.cycleBeats = taktBeats ((int) pv (apvts, "takt"));
+    p.svang = pv (apvts, "svang");
+    p.kaos = pv (apvts, "kaos");
+    p.makro = pv (apvts, "makro");
+    p.linjar = pv (apvts, "linjar") > 0.5f;
+    p.mix = pv (apvts, "mix");
+    p.outGain = juce::Decibels::decibelsToGain (pv (apvts, "ut"));
+    return p;
+}
+
+void FrasProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int n = buffer.getNumSamples();
+    if (n == 0) return;
+
+    // Följer värdens tempo och position. Står transporten still snurrar FRÄS ändå, i eget tempo.
+    double bpm = 120.0, ppq = freePpq; bool play = false;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+        {
+            if (auto bb = pos->getBpm()) bpm = *bb;
+            if (pos->getIsPlaying()) { play = true; if (auto q = pos->getPpqPosition()) ppq = *q; }
+        }
+    bpm = juce::jlimit (20.0, 400.0, bpm);
+    playingLive.store (play);
+
+    float* L = buffer.getWritePointer (0);
+    float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+    if (R == nullptr)
+    {
+        if ((int) monoBuf.size() < n) return; // ska aldrig hända
+        std::copy (L, L + n, monoBuf.begin()); R = monoBuf.data();
+    }
+
+    engine.process (readPatch(), bpm, ppq, L, R, n);
+
+    if (buffer.getNumChannels() == 1)
+        for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + R[i]);
+
+    if (! play) freePpq += n * bpm / 60.0 / getSampleRate(); else freePpq = ppq;
+}
+
+void FrasProcessor::setParam (const juce::String& id, float realValue)
+{
+    if (auto* p = apvts.getParameter (id))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (realValue));
+        p->endChangeGesture();
+    }
+}
+
+void FrasProcessor::applyPreset (int index)
+{
+    const auto& all = presets();
+    if (index < 0 || index >= (int) all.size()) return;
+    const auto& pr = all[(size_t) index];
+    for (int i = 0; i < kLanes; ++i)
+    {
+        const auto& l = pr.l[i];
+        setParam (lid (i, "on"), l.on ? 1.0f : 0.0f);
+        setParam (lid (i, "fx"), (float) l.fx);
+        setParam (lid (i, "sides"), (float) l.sides);
+        setParam (lid (i, "rot"), l.rotDeg / 360.0f);
+        setParam (lid (i, "spin"), l.spin);
+        setParam (lid (i, "amt"), l.amt);
+        setParam (lid (i, "tone"), l.tone);
+        setParam (lid (i, "len"), l.len);
+    }
+    setParam ("takt", (float) pr.takt);
+    setParam ("svang", pr.svang);
+    setParam ("kaos", pr.kaos);
+    setParam ("makro", pr.makro);
+    setParam ("linjar", pr.linjar ? 1.0f : 0.0f);
+    currentPreset.store (index);
+}
+
+void FrasProcessor::randomiseLane (int i)
+{
+    auto& r = juce::Random::getSystemRandom();
+    static const int goodSides[] = { 3, 4, 5, 5, 6, 7, 7, 8, 9, 11, 12, 16 };
+    setParam (lid (i, "on"), 1.0f);
+    setParam (lid (i, "fx"), (float) r.nextInt (FxCount));
+    setParam (lid (i, "sides"), (float) goodSides[r.nextInt (12)]);
+    // vridning i jämna steg ger mer groove än helt slumpad
+    setParam (lid (i, "rot"), (float) r.nextInt (16) / 16.0f);
+    setParam (lid (i, "spin"), r.nextFloat() < 0.6f ? 0.0f : (r.nextFloat() * 2.0f - 1.0f) * 0.6f);
+    setParam (lid (i, "amt"), 0.5f + 0.45f * r.nextFloat());
+    setParam (lid (i, "tone"), 0.15f + 0.75f * r.nextFloat());
+    setParam (lid (i, "len"), 0.15f + 0.55f * r.nextFloat());
+    currentPreset.store (-1);
+}
+
+void FrasProcessor::randomiseAll()
+{
+    auto& r = juce::Random::getSystemRandom();
+    const int active = 2 + r.nextInt (3); // 2-4 former
+    for (int i = 0; i < kLanes; ++i)
+    {
+        randomiseLane (i);
+        if (i >= active) setParam (lid (i, "on"), 0.0f);
+    }
+    setParam ("svang", r.nextFloat() < 0.5f ? 0.0f : 0.2f + 0.4f * r.nextFloat());
+    setParam ("kaos", r.nextFloat() * r.nextFloat() * 0.5f);
+    setParam ("linjar", r.nextFloat() < 0.35f ? 1.0f : 0.0f);
+    currentPreset.store (-1);
+}
+
+void FrasProcessor::getStateInformation (juce::MemoryBlock& dest)
+{
+    auto state = apvts.copyState();
+    state.setProperty ("preset", currentPreset.load(), nullptr);
+    if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
+}
+
+void FrasProcessor::setStateInformation (const void* data, int size)
+{
+    if (auto xml = getXmlFromBinary (data, size))
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            auto t = juce::ValueTree::fromXml (*xml);
+            currentPreset.store ((int) t.getProperty ("preset", -1));
+            apvts.replaceState (t);
+        }
+}
+
+juce::AudioProcessorEditor* FrasProcessor::createEditor() { return new FrasEditor (*this); }
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new FrasProcessor(); }
