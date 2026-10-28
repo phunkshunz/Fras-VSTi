@@ -10,6 +10,7 @@ namespace
 {
 const juce::Colour yellow { 0xffe0c14f };
 const juce::Colour violet { 0xffb58cf0 };
+const juce::Colour red { 0xffe56b5c };
 
 juce::Colour laneColour (int i)
 {
@@ -150,6 +151,15 @@ public:
         String sub = "BPM  " + String::fromUTF8 ("·") + "  " + taktNames()[(int) proc.apvts.getRawParameterValue ("takt")->load()].toUpperCase();
         if (patch.linjar) sub << "  " << String::fromUTF8 ("·  LINJÄR");
         g.drawText (sub, mid.withTrimmedTop (50).withTrimmedBottom (8), juce::Justification::centred);
+        const int gst = proc.engine.gestureLive.load();
+        if (gst >= 0)
+        {
+            const char* nm = gst == midi::Broms ? "BROMS" : gst == midi::Frys ? "FRYS" : u8"BAKÅT";
+            auto badge = juce::Rectangle<float> (74, 18).withCentre ({ c.x, mid.getY() - 28 });
+            g.setColour (cold); g.fillRoundedRectangle (badge, 4.0f);
+            g.setColour (ground); g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+            g.drawText (String::fromUTF8 (nm), badge, juce::Justification::centred);
+        }
         if (fillNow)
         {
             auto badge = juce::Rectangle<float> (58, 18).withCentre ({ c.x, mid.getY() - 6 });
@@ -541,6 +551,27 @@ public:
         linjarAtt = std::make_unique<ButtonAtt> (proc.apvts, "linjar", linjar);
         addAndMakeVisible (linjar);
 
+        for (int i = 0; i < FrasProcessor::kScenes; ++i)
+        {
+            auto& b = sceneBtn[(size_t) i];
+            b.setButtonText (String (i + 1));
+            b.setTooltip (String::fromUTF8 ("Scen ") + String (i + 1) + String::fromUTF8 (": klicka för att hämta. Tryck SPARA först för att spara hit. MIDI: ")
+                          + juce::MidiMessage::getMidiNoteName (midi::Scen1 + i, true, true, 3));
+            b.onClick = [this, i]
+            {
+                if (spara.getToggleState()) { proc.storeScene (i); spara.setToggleState (false, juce::dontSendNotification); }
+                else proc.recallScene (i);
+                refreshScenes();
+            };
+            addAndMakeVisible (b);
+        }
+        spara.setButtonText ("SPARA");
+        spara.setClickingTogglesState (true);
+        spara.setColour (juce::TextButton::buttonOnColourId, red);
+        spara.setTooltip (String::fromUTF8 ("Tryck SPARA och sedan en siffra för att spara läget som en scen"));
+        addAndMakeVisible (spara);
+        refreshScenes();
+
         about = std::make_unique<AboutOverlay> (String::fromUTF8 ("FRÄS"), String::fromUTF8 ("geometrisk filtermaskin"));
         addChildComponent (*about);
 
@@ -564,6 +595,10 @@ public:
 
         // ram runt hjulet och remsan
         drawPanel (g, wheelArea, "");
+        drawPanel (g, sceneArea, "");
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
+        g.drawText ("SCENER", sceneArea.reduced (12, 0), juce::Justification::centredLeft);
         drawPanel (g, stripArea, "");
         drawPanel (g, globalArea, "");
     }
@@ -592,7 +627,17 @@ public:
         auto left = r.removeFromLeft (540);
         r.removeFromLeft (14);
 
-        wheelArea = left.removeFromTop (536);
+        sceneArea = left.removeFromTop (36);
+        {
+            auto sa = sceneArea.reduced (8, 5);
+            sa.removeFromLeft (62);
+            spara.setBounds (sa.removeFromRight (70));
+            sa.removeFromRight (10);
+            const int bw = sa.getWidth() / FrasProcessor::kScenes;
+            for (auto& b : sceneBtn) b.setBounds (sa.removeFromLeft (bw).reduced (2, 0));
+        }
+        left.removeFromTop (8);
+        wheelArea = left.removeFromTop (492);
         wheel.setBounds (wheelArea.reduced (6));
         left.removeFromTop (10);
         stripArea = left;
@@ -638,9 +683,23 @@ private:
         flash.update (proc, 1.0f / 40.0f);
         wheel.repaint();
         strip.repaint();
+        if (proc.currentScene.load() != shownScene) refreshScenes();
         const int cur = proc.currentPreset.load();
         if (presetBox.getSelectedId() != cur + 1)
             presetBox.setSelectedId (cur >= 0 ? cur + 1 : 0, juce::dontSendNotification);
+    }
+
+    void refreshScenes()
+    {
+        shownScene = proc.currentScene.load();
+        for (int i = 0; i < FrasProcessor::kScenes; ++i)
+        {
+            auto& b = sceneBtn[(size_t) i];
+            const bool has = proc.sceneStored (i);
+            b.setColour (juce::TextButton::buttonColourId, has ? raised.brighter (0.25f) : raised);
+            b.setColour (juce::TextButton::textColourOffId, has ? ArmColours::text : muted.withAlpha (0.6f));
+            b.setToggleState (i == shownScene && has, juce::dontSendNotification);
+        }
     }
 
     void refreshPresetBox()
@@ -677,9 +736,13 @@ private:
     juce::TextButton fyll, kspar;
     std::unique_ptr<ComboAtt> taktAtt, loopAtt, frasAtt;
     std::unique_ptr<ButtonAtt> linjarAtt, fyllAtt, ksparAtt;
+    std::array<juce::TextButton, FrasProcessor::kScenes> sceneBtn;
+    juce::TextButton spara;
+    juce::Rectangle<int> sceneArea;
     std::unique_ptr<AboutOverlay> about;
     juce::TooltipWindow tips { this, 600 };
     juce::Rectangle<int> wheelArea, stripArea, globalArea, logoArea;
+    int shownScene = -2;
 };
 
 //==============================================================================

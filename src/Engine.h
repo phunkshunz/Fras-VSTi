@@ -35,10 +35,25 @@ struct Patch
     float mix = 1.0f, outGain = 1.0f;
 };
 
-// Samma uträkning i motorn och GUI:t: är fyll på just nu, och hur mycket kaos blir det?
-inline bool fillActive (const Patch& p, double ppq)
+// MIDI-gester. Noterna följer Bitwig/Ableton, där mitten-C (60) heter C3.
+namespace midi
 {
-    if (p.fyll) return true;
+constexpr int Broms = 36;   // C1  bandet bromsar in, hela utgången
+constexpr int Rusa = 37;    // C#1 formerna snurrar dubbelt så fort
+constexpr int Frys = 38;    // D1  fryser utgången
+constexpr int Fyll = 39;    // D#1 FYLL så länge tangenten hålls
+constexpr int Bakat = 40;   // E1  senaste taktslaget baklänges
+constexpr int Halva = 41;   // F1  formerna snurrar halvt så fort
+constexpr int Form1 = 48;   // C2..D#2 hugger form 1-4 direkt
+constexpr int Scen1 = 60;   // C3..G3 hämtar scen 1-8
+}
+
+struct MidiEv { int offset; int note; float vel; bool on; };
+
+// Samma uträkning i motorn och GUI:t: är fyll på just nu, och hur mycket kaos blir det?
+inline bool fillActive (const Patch& p, double ppq, bool midiFill = false)
+{
+    if (p.fyll || midiFill) return true;
     if (p.frasTakter <= 0) return false;
     const int64_t bar = (int64_t) std::floor (ppq / 4.0);
     return geo::mod (bar, p.frasTakter) == p.frasTakter - 1;
@@ -87,12 +102,15 @@ public:
     std::atomic<bool> fillLive { false };
     std::atomic<float> kickLive { 0.0f };
     std::array<std::atomic<float>, 16> kickMapLive {};
+    std::atomic<int> gestureLive { -1 };     // vilken gest som spelar (MIDI-not) eller -1
+    std::atomic<int> pendingScene { -1 };    // scen som MIDI bett om, hämtas av processorn
 
     void prepare (double sampleRate, int /*maxBlock*/)
     {
         sr = sampleRate;
         ringLen = (int) (sr * 4.0) + 8;
         for (auto& ch : ring) ch.assign ((size_t) ringLen, 0.0f);
+        for (auto& ch : outRing) ch.assign ((size_t) ringLen, 0.0f);
         combLen = (int) (sr * 0.06) + 8;
         for (auto& l : lanes)
             for (auto& c : l.comb) c.assign ((size_t) combLen, 0.0f);
@@ -109,7 +127,9 @@ public:
     void reset()
     {
         for (auto& ch : ring) std::fill (ch.begin(), ch.end(), 0.0f);
+        for (auto& ch : outRing) std::fill (ch.begin(), ch.end(), 0.0f);
         for (auto& l : lanes) l.clear();
+        held.fill (false); gest = -1; gestGain = 0.0f; speedMul = 1.0;
         writePos = 0;
         haveLast = false;
         mixSm = 1.0f; outSm = 1.0f;
@@ -121,20 +141,33 @@ public:
     }
 
     // ppq = position i kvartsnoter. Kallas med block av godtycklig storlek.
-    void process (const Patch& p, double bpm, double ppqStart, float* L, float* R, int n)
+    void process (const Patch& p, double bpm, double ppqStart, float* L, float* R, int n,
+                  const MidiEv* ev = nullptr, int nEv = 0)
     {
         if (n <= 0) return;
         samplesPerBeat = sr * 60.0 / juce::jmax (20.0, bpm);
         const double beatsPerSample = bpm / 60.0 / sr;
         const double cycleBeats = p.cycleBeats;
-        const double cyc0 = ppqStart / cycleBeats;
-        const double cyc1 = (ppqStart + n * beatsPerSample) / cycleBeats;
+
+        // RUSA och HALVA: formerna går på en egen klocka så länge tangenten hålls.
+        // Släpps den hoppar klockan tillbaka i synk med takten.
+        const double newSpeed = held[(size_t) midi::Rusa] ? 2.0 : (held[(size_t) midi::Halva] ? 0.5 : 1.0);
+        const double realCyc0 = ppqStart / cycleBeats;
+        const double realCyc1 = (ppqStart + n * beatsPerSample) / cycleBeats;
+        double cyc0 = realCyc0, cyc1 = realCyc1;
+        if (newSpeed != 1.0)
+        {
+            cyc0 = speedMul != 1.0 ? virtCyc : realCyc0;
+            cyc1 = cyc0 + (realCyc1 - realCyc0) * newSpeed;
+            virtCyc = cyc1;
+        }
+        speedMul = newSpeed;
         cyclesLive.store (cyc0);
         ppqLive.store (ppqStart);
         bpmLive.store (bpm);
 
         // FYLL: knappen eller sista takten i frasen. Under fyll ökar kaoset.
-        const bool fill = fillActive (p, ppqStart);
+        const bool fill = fillActive (p, ppqStart, held[(size_t) midi::Fyll]);
         fillLive.store (fill);
 
         // MAKRO: från lugnt till fullt fräs-kaos
@@ -200,10 +233,34 @@ public:
         const int64_t granneWin = (int64_t) (0.5 * samplesPerBeat);              // GRANNE: inom en åttondel
         const int64_t kickGuard = (int64_t) (0.035 * sr);
         const float gateA = 1.0f - std::exp (-1.0f / (0.0015f * (float) sr));
-        int hi = 0;
+        gestA = 1.0f - std::exp (-1.0f / (0.004f * (float) sr));
+        int hi = 0, ei = 0;
 
         for (int i = 0; i < n; ++i, ++sampleClock)
         {
+            // ---- MIDI: gester, manuella hugg och scener
+            while (ei < nEv && ev[ei].offset <= i)
+            {
+                const auto& e = ev[ei++];
+                if (e.note < 0 || e.note > 127) continue;
+                held[(size_t) e.note] = e.on;
+                if (! e.on)
+                {
+                    if (e.note == gest) gest = -1; // släpp: tillbaka till levande ljud
+                    continue;
+                }
+                if (e.note == midi::Broms || e.note == midi::Frys || e.note == midi::Bakat) startGesture (e.note);
+                else if (e.note >= midi::Form1 && e.note < midi::Form1 + kLanes)
+                {
+                    const int li = e.note - midi::Form1;
+                    if (p.linjar) for (int o = 0; o < kLanes; ++o) if (o != li) lanes[(size_t) o].choke();
+                    trigger (li, p.lane[(size_t) li], juce::jlimit (0.55f, 1.0f, 0.5f + 0.5f * e.vel));
+                    lastHitAt[(size_t) li] = sampleClock;
+                    hitCount[(size_t) li].fetch_add (1, std::memory_order_relaxed);
+                }
+                else if (e.note >= midi::Scen1 && e.note < midi::Scen1 + 8) pendingScene.store (e.note - midi::Scen1);
+            }
+
             const double ppq = ppqStart + i * beatsPerSample;
             const float dryL = L[i], dryR = R[i];
 
@@ -402,14 +459,31 @@ public:
 
             // KICK-PUMP: kicken trycker undan effekten och går igenom torr
             const float wetMix = mixSm * (1.0f - p.pump * kickEnv) * sparGate;
-            L[i] = (dryL + (x[0] - dryL) * wetMix) * outSm;
-            R[i] = (dryR + (x[1] - dryR) * wetMix) * outSm;
+            float yL = dryL + (x[0] - dryL) * wetMix;
+            float yR = dryR + (x[1] - dryR) * wetMix;
+
+            // ---- gester: spelar med utgången som råmaterial
+            outRing[0][(size_t) writePos] = yL;
+            outRing[1][(size_t) writePos] = yR;
+            gestGain += ((gest >= 0 ? 1.0f : 0.0f) - gestGain) * gestA;
+            if (gestGain > 1.0e-4f && gestNote >= 0)
+            {
+                float gL = 0, gR = 0;
+                gestureSample (gL, gR);
+                yL += (gL - yL) * gestGain;
+                yR += (gR - yR) * gestGain;
+            }
+            else if (gest < 0) gestNote = -1;
+
+            L[i] = yL * outSm;
+            R[i] = yR * outSm;
             if (++writePos >= ringLen) writePos = 0;
         }
 
         for (int li = 0; li < kLanes; ++li) envLive[(size_t) li].store (lanes[(size_t) li].env, std::memory_order_relaxed);
         for (int b = 0; b < 16; ++b) kickMapLive[(size_t) b].store (kickMap[(size_t) b], std::memory_order_relaxed);
         kickLive.store (kickEnv, std::memory_order_relaxed);
+        gestureLive.store (gest, std::memory_order_relaxed);
     }
 
 private:
@@ -452,6 +526,59 @@ private:
         }
         void choke() { if (stage != 0) { stage = 3; relCoef = juce::jmin (relCoef, 0.993f); } }
     };
+
+    void startGesture (int note)
+    {
+        gest = gestNote = note;
+        gT = 0;
+        if (note == midi::Broms)
+        {
+            gPos = (double) writePos;
+            gLen = (int) samplesPerBeat;                 // stannar på ett taktslag
+        }
+        else if (note == midi::Frys)
+        {
+            gLen = juce::jlimit (64, ringLen / 4, (int) (0.25 * samplesPerBeat)); // en sextondel
+            gStart = writePos - gLen; if (gStart < 0) gStart += ringLen;
+        }
+        else // Bakat
+        {
+            gLen = juce::jlimit (64, ringLen / 2, (int) samplesPerBeat);
+            gStart = writePos - gLen; if (gStart < 0) gStart += ringLen;
+        }
+    }
+
+    void gestureSample (float& oL, float& oR)
+    {
+        auto at = [this] (int c, int idx) { if (idx >= ringLen) idx -= ringLen; if (idx < 0) idx += ringLen; return outRing[(size_t) c][(size_t) idx]; };
+        if (gestNote == midi::Broms)
+        {
+            const float prog = juce::jlimit (0.0f, 1.0f, (float) gT / (float) gLen);
+            const float rate = std::pow (1.0f - prog, 1.3f);
+            const int i0 = (int) gPos; const float fr = (float) (gPos - i0);
+            const float fadeOut = std::pow (1.0f - prog, 0.3f); // när bandet står still är det tyst
+            oL = (at (0, i0) + (at (0, i0 + 1) - at (0, i0)) * fr) * fadeOut;
+            oR = (at (1, i0) + (at (1, i0 + 1) - at (1, i0)) * fr) * fadeOut;
+            gPos += rate; if (gPos >= ringLen) gPos -= ringLen;
+        }
+        else if (gestNote == midi::Frys)
+        {
+            const int G = gLen;
+            const int pA = gT % G, pB = (gT + G / 2) % G;
+            const float wA = 1.0f - std::abs (2.0f * (float) pA / (float) G - 1.0f), wB = 1.0f - wA;
+            oL = at (0, gStart + pA) * wA + at (0, gStart + pB) * wB;
+            oR = at (1, gStart + pA) * wA + at (1, gStart + pB) * wB;
+        }
+        else
+        {
+            const int G = gLen, pp = gT % G;
+            const float fade = (float) juce::jmin (96, G / 4);
+            const float win = juce::jmin (1.0f, juce::jmin ((float) pp + 1.0f, (float) (G - pp)) / fade);
+            oL = at (0, gStart + G - 1 - pp) * win;
+            oR = at (1, gStart + G - 1 - pp) * win;
+        }
+        ++gT;
+    }
 
     inline float readRing (int c, double pos) const
     {
@@ -506,13 +633,19 @@ private:
     }
 
     double sr = 44100.0, samplesPerBeat = 22050.0;
-    std::array<std::vector<float>, 2> ring;
+    std::array<std::vector<float>, 2> ring, outRing;
     int ringLen = 1, writePos = 0, combLen = 1;
     std::array<LaneState, kLanes> lanes;
     std::array<int64_t, kLanes> lastHitAt {};
     int64_t sampleClock = 0;
     bool haveLast = false; double lastCyc = 0.0;
     float mixSm = 1.0f, outSm = 1.0f, atk = 0.01f;
+
+    // MIDI och gester
+    std::array<bool, 128> held {};
+    int gest = -1, gestNote = -1, gT = 0, gLen = 1, gStart = 0;
+    double gPos = 0.0, virtCyc = 0.0, speedMul = 1.0;
+    float gestGain = 0.0f, gestA = 0.01f;
 
     // kick
     float kLp = 0.01f, kFastA = 0.1f, kFastR = 0.001f, kSlowA = 0.001f, kSlowR = 0.0001f;

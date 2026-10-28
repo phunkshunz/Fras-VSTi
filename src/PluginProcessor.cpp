@@ -9,6 +9,8 @@ FrasProcessor::FrasProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "FRAS", createLayout())
 {
+    midiEvents.reserve (1024);
+    startTimerHz (30); // hämtar scener som MIDI bett om
 }
 
 bool FrasProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -61,7 +63,7 @@ Patch FrasProcessor::readPatch() const
     return p;
 }
 
-void FrasProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void FrasProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
@@ -86,7 +88,20 @@ void FrasProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         std::copy (L, L + n, monoBuf.begin()); R = monoBuf.data();
     }
 
-    engine.process (readPatch(), bpm, ppq, L, R, n);
+    // MIDI till motorn, med sampelposition
+    midiEvents.clear();
+    for (const auto meta : midi)
+    {
+        const auto m = meta.getMessage();
+        if (midiEvents.size() >= midiEvents.capacity()) break; // aldrig allokera i ljudtråden
+        if (m.isNoteOn()) midiEvents.push_back ({ meta.samplePosition, m.getNoteNumber(), m.getFloatVelocity(), true });
+        else if (m.isNoteOff()) midiEvents.push_back ({ meta.samplePosition, m.getNoteNumber(), 0.0f, false });
+        else if (m.isAllNotesOff() || m.isAllSoundOff())
+            for (int nn : { midi::Broms, midi::Rusa, midi::Frys, midi::Fyll, midi::Bakat, midi::Halva })
+                if (midiEvents.size() < midiEvents.capacity()) midiEvents.push_back ({ meta.samplePosition, nn, 0.0f, false });
+    }
+    engine.process (readPatch(), bpm, ppq, L, R, n, midiEvents.data(), (int) midiEvents.size());
+    midi.clear();
 
     if (buffer.getNumChannels() == 1)
         for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + R[i]);
@@ -173,10 +188,54 @@ void FrasProcessor::randomiseAll()
     currentPreset.store (-1);
 }
 
+void FrasProcessor::storeScene (int i)
+{
+    if (i < 0 || i >= kScenes) return;
+    auto& sc = scenes[(size_t) i];
+    sc.clear();
+    for (auto* prm : getParameters())
+        if (auto* ap = dynamic_cast<juce::AudioProcessorParameterWithID*> (prm))
+            if (! sceneSkips (ap->paramID))
+                sc.push_back ({ ap->paramID, ap->getValue() });
+    currentScene.store (i);
+}
+
+void FrasProcessor::recallScene (int i)
+{
+    if (! sceneStored (i)) return;
+    for (const auto& [id, v] : scenes[(size_t) i])
+        if (auto* prm = apvts.getParameter (id))
+        {
+            prm->beginChangeGesture();
+            prm->setValueNotifyingHost (v);
+            prm->endChangeGesture();
+        }
+    currentScene.store (i);
+    currentPreset.store (-1);
+}
+
+void FrasProcessor::timerCallback()
+{
+    const int s = engine.pendingScene.exchange (-1);
+    if (s >= 0) recallScene (s);
+}
+
 void FrasProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = apvts.copyState();
     state.setProperty ("preset", currentPreset.load(), nullptr);
+    // scenerna följer med i projektet
+    juce::ValueTree sc ("SCENER");
+    for (int i = 0; i < kScenes; ++i)
+    {
+        if (scenes[(size_t) i].empty()) continue;
+        juce::ValueTree one ("SCEN");
+        one.setProperty ("nr", i, nullptr);
+        for (const auto& [id, v] : scenes[(size_t) i]) one.setProperty (id, v, nullptr);
+        sc.appendChild (one, nullptr);
+    }
+    state.removeChild (state.getChildWithName ("SCENER"), nullptr);
+    state.appendChild (sc, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -187,6 +246,21 @@ void FrasProcessor::setStateInformation (const void* data, int size)
         {
             auto t = juce::ValueTree::fromXml (*xml);
             currentPreset.store ((int) t.getProperty ("preset", -1));
+            for (auto& sc : scenes) sc.clear();
+            if (auto sc = t.getChildWithName ("SCENER"); sc.isValid())
+            {
+                for (auto one : sc)
+                {
+                    const int nr = (int) one.getProperty ("nr", -1);
+                    if (nr < 0 || nr >= kScenes) continue;
+                    for (int k = 0; k < one.getNumProperties(); ++k)
+                    {
+                        const auto name = one.getPropertyName (k).toString();
+                        if (name != "nr") scenes[(size_t) nr].push_back ({ name, (float) one.getProperty (name) });
+                    }
+                }
+                t.removeChild (sc, nullptr);
+            }
             apvts.replaceState (t);
         }
 }

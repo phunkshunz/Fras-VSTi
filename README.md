@@ -59,6 +59,27 @@ Högerklicka på zip-filen och välj **Extrahera alla**. Dubbelklicka på **inst
 - **KICK-SPÄRR:** inga hugg där kicken slår. Kicken går igenom helt torr och stöket hamnar runt den.
 - **PUMP:** effekten duckar mot kicken och släpper på en sextondel.
 
+### SCENER
+- Raden ovanför hjulet har 8 scener. Tryck **SPARA** och sedan en siffra för att spara läget där.
+- Klicka på en siffra för att hämta scenen. Mix, Ut och FYLL rörs inte, så nivån hoppar aldrig.
+- Scenerna sparas i ditt Bitwig-projekt.
+
+### Spela FRÄS med MIDI
+Skicka noter till FRÄS, till exempel med ett MIDI-klipp på samma spår eller med Bitwigs Note Receiver. Noterna gäller där mitten-C (60) heter C3, som i Bitwig och Ableton.
+
+| Not | Vad händer |
+|---|---|
+| C1 | **BROMS**: hela utgången bromsar in som ett band som stannar |
+| C#1 | **RUSA**: formerna snurrar dubbelt så fort, för build-ups |
+| D1 | **FRYS**: utgången fryser till en ton |
+| D#1 | **FYLL** så länge tangenten hålls |
+| E1 | **BAKÅT**: senaste taktslaget spelas baklänges |
+| F1 | **HALVA**: formerna snurrar halvt så fort |
+| C2–D#2 | Hugger form 1–4 direkt. Anslaget styr hur hårt |
+| C3–G3 | Hämtar scen 1–8 |
+
+Gesterna gäller så länge tangenten hålls. Släpp den, så är FRÄS tillbaka i takt.
+
 ### Globalt
 - **LINJÄR:** ett hugg åt gången. Ett nytt hugg tystar de andra, som linjärt trumspel. Studsigt och funkigt.
 - **SVÄNG:** vartannat hugg släpar, som ghost notes.

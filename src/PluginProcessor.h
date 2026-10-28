@@ -5,11 +5,11 @@
 #include "Engine.h"
 #include "Presets.h"
 
-class FrasProcessor : public juce::AudioProcessor
+class FrasProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     FrasProcessor();
-    ~FrasProcessor() override = default;
+    ~FrasProcessor() override { stopTimer(); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -19,7 +19,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return juce::String::fromUTF8 ("FRÄS"); }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.5; }
@@ -36,6 +36,13 @@ public:
     void randomiseAll();
     void randomiseLane (int lane);
 
+    // SCENER: 8 sparade lägen. Hämtas med knapparna eller MIDI C3-G3.
+    static constexpr int kScenes = 8;
+    void storeScene (int i);
+    void recallScene (int i);
+    bool sceneStored (int i) const { return i >= 0 && i < kScenes && ! scenes[(size_t) i].empty(); }
+    std::atomic<int> currentScene { -1 };
+
     // Läser rattarna till en Patch. Används av ljudet och av GUI:t.
     fr::Patch readPatch() const;
 
@@ -45,7 +52,12 @@ public:
     std::atomic<bool> playingLive { false };
 
 private:
+    void timerCallback() override;
+    static bool sceneSkips (const juce::String& id) { return id == "mix" || id == "ut" || id == "fyll"; }
+
     double freePpq = 0.0;
     std::vector<float> monoBuf;
+    std::vector<fr::MidiEv> midiEvents;
+    std::array<std::vector<std::pair<juce::String, float>>, kScenes> scenes;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FrasProcessor)
 };
