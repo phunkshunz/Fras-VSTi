@@ -73,6 +73,39 @@ jobs:
           name: FRAS-Windows
           path: dist/FRAS-Windows.zip
 
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installera beroenden
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libwebkit2gtk-4.0-dev libglu1-mesa-dev mesa-common-dev
+
+      - name: Konfigurera
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Bygg
+        run: cmake --build build --config Release --target Fras_VST3 Fras_LV2 -j 4
+
+      - name: Paketera
+        run: |
+          mkdir -p dist/FRAS
+          for t in Fras; do
+            cp -R build/${t}_artefacts/Release/VST3/*.vst3 dist/FRAS/
+            cp -R build/${t}_artefacts/Release/LV2/*.lv2 dist/FRAS/
+          done
+          cp scripts/installera-linux.sh dist/FRAS/
+          chmod +x dist/FRAS/installera-linux.sh
+          cd dist && zip -r -y FRAS-Linux.zip FRAS
+
+      - name: Ladda upp
+        uses: actions/upload-artifact@v4
+        with:
+          name: FRAS-Linux
+          path: dist/FRAS-Linux.zip
+
   # Varje bygge på main blir en release, så att
   # .../releases/latest/download/FRAS-macOS.zip alltid ger senaste versionen.
   release:
