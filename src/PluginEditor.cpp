@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "Sprak.h"
 
 using namespace ArmColours;
 using namespace fr;
@@ -35,7 +36,7 @@ public:
             g.setColour (down ? raised.brighter (0.15f) : (over ? raised.brighter (0.06f) : raised)); g.fillRoundedRectangle (r, 4.0f);
             g.setColour (over ? sodium : line2); g.drawRoundedRectangle (r, 4.0f, 1.0f);
             g.setColour (ArmColours::text); g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
-            g.drawText (label, r.withTrimmedLeft (r.getHeight()), juce::Justification::centred);
+            g.drawText (sprak::tr (label), r.withTrimmedLeft (r.getHeight()), juce::Justification::centred);
             r = r.removeFromLeft (r.getHeight()).reduced (4.0f);
         }
         const float s = juce::jmin (r.getWidth(), r.getHeight());
@@ -148,9 +149,9 @@ public:
         g.drawText (String (juce::roundToInt (proc.engine.bpmLive.load())), mid.withTrimmedBottom (20), juce::Justification::centred);
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-        String sub = "BPM  " + String::fromUTF8 ("·") + "  " + taktNames()[(int) proc.apvts.getRawParameterValue ("takt")->load()].toUpperCase();
-        if (patch.linjar) sub << "  " << String::fromUTF8 ("·  LINJÄR");
-        g.drawText (sub, mid.withTrimmedTop (50).withTrimmedBottom (8), juce::Justification::centred);
+        String sub = "BPM  " + sprak::trU ("·") + "  " + taktNames()[(int) proc.apvts.getRawParameterValue ("takt")->load()].toUpperCase();
+        if (patch.linjar) sub << "  " << sprak::trU ("·  LINJÄR");
+        g.drawText (sprak::tr (sub), mid.withTrimmedTop (50).withTrimmedBottom (8), juce::Justification::centred);
         const int gst = proc.engine.gestureLive.load();
         if (gst >= 0)
         {
@@ -158,20 +159,20 @@ public:
             auto badge = juce::Rectangle<float> (74, 18).withCentre ({ c.x, mid.getY() - 28 });
             g.setColour (cold); g.fillRoundedRectangle (badge, 4.0f);
             g.setColour (ground); g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
-            g.drawText (String::fromUTF8 (nm), badge, juce::Justification::centred);
+            g.drawText (sprak::trU (nm), badge, juce::Justification::centred);
         }
         if (fillNow)
         {
             auto badge = juce::Rectangle<float> (58, 18).withCentre ({ c.x, mid.getY() - 6 });
             g.setColour (sodium); g.fillRoundedRectangle (badge, 4.0f);
             g.setColour (ground); g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
-            g.drawText ("FYLL", badge, juce::Justification::centred);
+            g.drawText (sprak::tr ("FYLL"), badge, juce::Justification::centred);
         }
         if (patch.loopLen > 0 && patch.dejavu > 0.0f)
         {
             g.setColour (violet.withAlpha (0.8f));
             g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText (String::fromUTF8 ("DÉJÀ VU ") + String (juce::roundToInt (patch.dejavu * 100)) + "%  /  " + String (patch.loopLen) + " VARV",
+            g.drawText (sprak::trU ("DÉJÀ VU ") + String (juce::roundToInt (patch.dejavu * 100)) + "%  /  " + String (patch.loopLen) + " VARV",
                         juce::Rectangle<float> (200, 14).withCentre ({ c.x, mid.getBottom() + 4 }), juce::Justification::centred);
         }
 
@@ -179,7 +180,7 @@ public:
         {
             g.setColour (muted);
             g.setFont (juce::FontOptions (10.5f));
-            g.drawText (String::fromUTF8 ("Fritt varv – starta transporten för synk"), b.removeFromBottom (14), juce::Justification::centred);
+            g.drawText (sprak::trU ("Fritt varv – starta transporten för synk"), b.removeFromBottom (14), juce::Justification::centred);
         }
     }
 
@@ -346,7 +347,7 @@ public:
             auto row = juce::Rectangle<float> (r.getX(), r.getY() + kLanes * rowH, r.getWidth(), rowH);
             g.setColour (patch.kickSparr ? text : muted);
             g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-            g.drawText ("KICK", row.withWidth (labelW), juce::Justification::centredLeft);
+            g.drawText (sprak::tr ("KICK"), row.withWidth (labelW), juce::Justification::centredLeft);
             const double barsPerCycle = patch.cycleBeats / 4.0;
             const int binsShown = juce::jlimit (8, 32, (int) (16 * barsPerCycle));
             const float bw = (r.getWidth() - labelW) / (float) binsShown;
@@ -402,7 +403,7 @@ public:
         cond.setColour (juce::ComboBox::arrowColourId, col);
         condAtt = std::make_unique<ComboAtt> (proc.apvts, lid (li, "cond"), cond);
         cond.onChange = [this] { cond.setTooltip (condHelp()[cond.getSelectedItemIndex()]); repaint(); };
-        cond.setTooltip (String::fromUTF8 ("Villkor: när formen får hugga"));
+        cond.setTooltip (sprak::trU ("Villkor: när formen får hugga"));
         addAndMakeVisible (cond);
 
         dice.onClick = [this] { dice.roll(); proc.randomiseLane (li); };
@@ -412,16 +413,16 @@ public:
         const char* names[] = { u8"HÖRN", "VRID", "SNURR", "DJUP", "TON", u8"LÄNGD" };
         for (int k = 0; k < 6; ++k)
         {
-            knobs[(size_t) k].attach (proc.apvts, lid (li, ids[k]), String::fromUTF8 (names[k]));
+            knobs[(size_t) k].attach (proc.apvts, lid (li, ids[k]), sprak::trU (names[k]));
             knobs[(size_t) k].setAccent (col);
             addAndMakeVisible (knobs[(size_t) k]);
         }
-        knobs[0].slider.setTooltip (String::fromUTF8 ("Antal hörn = antal hugg per varv"));
-        knobs[1].slider.setTooltip (String::fromUTF8 ("Vrider formen: flyttar alla hugg"));
-        knobs[2].slider.setTooltip (String::fromUTF8 ("Formen snurrar av sig själv. Plus medsols, minus motsols"));
-        knobs[3].slider.setTooltip (String::fromUTF8 ("Hur hårt effekten hugger"));
-        knobs[4].slider.setTooltip (String::fromUTF8 ("Effektens färg: cutoff, bitens längd, tonhöjd eller krossgrad"));
-        knobs[5].slider.setTooltip (String::fromUTF8 ("Hur länge hugget håller, som del av avståndet till nästa hörn"));
+        knobs[0].slider.setTooltip (sprak::trU ("Antal hörn = antal hugg per varv"));
+        knobs[1].slider.setTooltip (sprak::trU ("Vrider formen: flyttar alla hugg"));
+        knobs[2].slider.setTooltip (sprak::trU ("Formen snurrar av sig själv. Plus medsols, minus motsols"));
+        knobs[3].slider.setTooltip (sprak::trU ("Hur hårt effekten hugger"));
+        knobs[4].slider.setTooltip (sprak::trU ("Effektens färg: cutoff, bitens längd, tonhöjd eller krossgrad"));
+        knobs[5].slider.setTooltip (sprak::trU ("Hur länge hugget håller, som del av avståndet till nästa hörn"));
     }
 
     void paint (juce::Graphics& g) override
@@ -464,7 +465,7 @@ private:
     int li;
     juce::TextButton onBtn;
     juce::ComboBox fx, cond;
-    DiceButton dice { String::fromUTF8 ("Slumpa den här formen") };
+    DiceButton dice { sprak::trU ("Slumpa den här formen") };
     std::array<Knob, 6> knobs;
     std::unique_ptr<ButtonAtt> onAtt;
     std::unique_ptr<ComboAtt> fxAtt, condAtt;
@@ -489,7 +490,7 @@ public:
             const int id = presetBox.getSelectedId();
             if (id > 0) proc.applyPreset (id - 1);
         };
-        presetBox.setTextWhenNothingSelected (String::fromUTF8 ("Eget läge"));
+        presetBox.setTextWhenNothingSelected (sprak::trU ("Eget läge"));
         addAndMakeVisible (presetBox);
 
         prev.setButtonText ("<"); next.setButtonText (">");
@@ -502,52 +503,52 @@ public:
 
         mix.attach (proc.apvts, "mix", "MIX");
         ut.attach (proc.apvts, "ut", "UT");
-        svang.attach (proc.apvts, "svang", String::fromUTF8 ("SVÄNG"));
+        svang.attach (proc.apvts, "svang", sprak::trU ("SVÄNG"));
         kaos.attach (proc.apvts, "kaos", "KAOS");
         makro.attach (proc.apvts, "makro", "MAKRO");
         svang.setAccent (yellow); kaos.setAccent (violet);
-        svang.slider.setTooltip (String::fromUTF8 ("Släpar vartannat hugg: funk och ghost-känsla"));
-        kaos.slider.setTooltip (String::fromUTF8 ("Hörnen hoppar lite och hugg faller bort, nytt varje varv"));
-        makro.slider.setTooltip (String::fromUTF8 ("En ratt för allt: från lugn fyrkant till fullt fräs-kaos"));
-        dejavu.attach (proc.apvts, "dejavu", String::fromUTF8 ("DÉJÀ VU"));
+        svang.slider.setTooltip (sprak::trU ("Släpar vartannat hugg: funk och ghost-känsla"));
+        kaos.slider.setTooltip (sprak::trU ("Hörnen hoppar lite och hugg faller bort, nytt varje varv"));
+        makro.slider.setTooltip (sprak::trU ("En ratt för allt: från lugn fyrkant till fullt fräs-kaos"));
+        dejavu.attach (proc.apvts, "dejavu", sprak::trU ("DÉJÀ VU"));
         pump.attach (proc.apvts, "pump", "PUMP");
         dejavu.setAccent (violet); pump.setAccent (concrete);
-        dejavu.slider.setTooltip (String::fromUTF8 ("Låser kaoset i en loop. 100 % = samma stök varje loop, 0 % = nytt varje varv"));
-        pump.slider.setTooltip (String::fromUTF8 ("Kicken trycker undan effekten och går igenom torr"));
+        dejavu.slider.setTooltip (sprak::trU ("Låser kaoset i en loop. 100 % = samma stök varje loop, 0 % = nytt varje varv"));
+        pump.slider.setTooltip (sprak::trU ("Kicken trycker undan effekten och går igenom torr"));
         for (auto* k : { &mix, &ut, &svang, &kaos, &makro, &dejavu, &pump }) addAndMakeVisible (*k);
 
         loop.addItemList (loopNames(), 1);
         loopAtt = std::make_unique<ComboAtt> (proc.apvts, "loop", loop);
-        loop.setTooltip (String::fromUTF8 ("Hur många varv DÉJÀ VU-loopen är"));
+        loop.setTooltip (sprak::trU ("Hur många varv DÉJÀ VU-loopen är"));
         loop.setColour (juce::ComboBox::arrowColourId, violet);
         addAndMakeVisible (loop);
 
         fras.addItemList (frasNames(), 1);
         frasAtt = std::make_unique<ComboAtt> (proc.apvts, "frasfyll", fras);
-        fras.setTooltip (String::fromUTF8 ("Slår på FYLL automatiskt sista takten i varje fras"));
+        fras.setTooltip (sprak::trU ("Slår på FYLL automatiskt sista takten i varje fras"));
         addAndMakeVisible (fras);
 
         fyll.setButtonText ("FYLL");
         fyll.setClickingTogglesState (true);
-        fyll.setTooltip (String::fromUTF8 ("Fyll: mer kaos, och former med villkor FYLL hugger. Mappa till en MIDI-knapp för live"));
+        fyll.setTooltip (sprak::trU ("Fyll: mer kaos, och former med villkor FYLL hugger. Mappa till en MIDI-knapp för live"));
         fyllAtt = std::make_unique<ButtonAtt> (proc.apvts, "fyll", fyll);
         addAndMakeVisible (fyll);
 
-        kspar.setButtonText (String::fromUTF8 ("KICK-SPÄRR"));
+        kspar.setButtonText (sprak::trU ("KICK-SPÄRR"));
         kspar.setClickingTogglesState (true);
         kspar.setColour (juce::TextButton::buttonOnColourId, concrete);
-        kspar.setTooltip (String::fromUTF8 ("Inga hugg där kicken slår. FRÄS lär sig var kicken ligger (KICK-raden i remsan)"));
+        kspar.setTooltip (sprak::trU ("Inga hugg där kicken slår. FRÄS lär sig var kicken ligger (KICK-raden i remsan)"));
         ksparAtt = std::make_unique<ButtonAtt> (proc.apvts, "kspar", kspar);
         addAndMakeVisible (kspar);
 
         takt.addItemList (taktNames(), 1);
         taktAtt = std::make_unique<ComboAtt> (proc.apvts, "takt", takt);
-        takt.setTooltip (String::fromUTF8 ("Hur lång tid ett varv runt hjulet tar"));
+        takt.setTooltip (sprak::trU ("Hur lång tid ett varv runt hjulet tar"));
         addAndMakeVisible (takt);
 
-        linjar.setButtonText (String::fromUTF8 ("LINJÄR"));
+        linjar.setButtonText (sprak::trU ("LINJÄR"));
         linjar.setClickingTogglesState (true);
-        linjar.setTooltip (String::fromUTF8 ("Ett hugg åt gången. Nytt hugg tystar de andra, som linjärt trumspel"));
+        linjar.setTooltip (sprak::trU ("Ett hugg åt gången. Nytt hugg tystar de andra, som linjärt trumspel"));
         linjarAtt = std::make_unique<ButtonAtt> (proc.apvts, "linjar", linjar);
         addAndMakeVisible (linjar);
 
@@ -555,7 +556,7 @@ public:
         {
             auto& b = sceneBtn[(size_t) i];
             b.setButtonText (String (i + 1));
-            b.setTooltip (String::fromUTF8 ("Scen ") + String (i + 1) + String::fromUTF8 (": klicka för att hämta. Tryck SPARA först för att spara hit. MIDI: ")
+            b.setTooltip (sprak::trU ("Scen ") + String (i + 1) + sprak::trU (": klicka för att hämta. Tryck SPARA först för att spara hit. MIDI: ")
                           + juce::MidiMessage::getMidiNoteName (midi::Scen1 + i, true, true, 3));
             b.onClick = [this, i]
             {
@@ -568,11 +569,11 @@ public:
         spara.setButtonText ("SPARA");
         spara.setClickingTogglesState (true);
         spara.setColour (juce::TextButton::buttonOnColourId, red);
-        spara.setTooltip (String::fromUTF8 ("Tryck SPARA och sedan en siffra för att spara läget som en scen"));
+        spara.setTooltip (sprak::trU ("Tryck SPARA och sedan en siffra för att spara läget som en scen"));
         addAndMakeVisible (spara);
         refreshScenes();
 
-        about = std::make_unique<AboutOverlay> (String::fromUTF8 ("FRÄS"), String::fromUTF8 ("geometrisk filtermaskin"));
+        about = std::make_unique<AboutOverlay> (sprak::trU ("FRÄS"), sprak::trU ("geometrisk filtermaskin"));
         addChildComponent (*about);
 
         startTimerHz (40);
@@ -585,20 +586,20 @@ public:
         auto top = getLocalBounds().removeFromTop (60).reduced (18, 8);
         g.setColour (sodium);
         g.setFont (juce::FontOptions (40.0f, juce::Font::bold).withHorizontalScale (0.82f));
-        g.drawText (String::fromUTF8 ("FRÄS"), top.removeFromLeft (110), juce::Justification::centredLeft);
+        g.drawText (sprak::trU ("FRÄS"), top.removeFromLeft (110), juce::Justification::centredLeft);
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
         auto sub = top.removeFromLeft (190);
-        g.drawText ("MASKINHALLEN", sub.removeFromTop (sub.getHeight() / 2), juce::Justification::bottomLeft);
+        g.drawText (sprak::tr ("MASKINHALLEN"), sub.removeFromTop (sub.getHeight() / 2), juce::Justification::bottomLeft);
         g.setFont (juce::FontOptions (10.0f));
-        g.drawText (String::fromUTF8 ("geometrisk filtermaskin"), sub, juce::Justification::topLeft);
+        g.drawText (sprak::trU ("geometrisk filtermaskin"), sub, juce::Justification::topLeft);
 
         // ram runt hjulet och remsan
         drawPanel (g, wheelArea, "");
         drawPanel (g, sceneArea, "");
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-        g.drawText ("SCENER", sceneArea.reduced (12, 0), juce::Justification::centredLeft);
+        g.drawText (sprak::tr ("SCENER"), sceneArea.reduced (12, 0), juce::Justification::centredLeft);
         drawPanel (g, stripArea, "");
         drawPanel (g, globalArea, "");
     }
@@ -710,8 +711,8 @@ private:
         {
             presetBox.addSectionHeading (cat);
             for (int i = 0; i < (int) all.size(); ++i)
-                if (String::fromUTF8 (all[(size_t) i].cat) == cat)
-                    presetBox.addItem (String::fromUTF8 (all[(size_t) i].name), i + 1);
+                if (sprak::trU (all[(size_t) i].cat) == cat)
+                    presetBox.addItem (sprak::trU (all[(size_t) i].name), i + 1);
         }
     }
 
@@ -730,7 +731,7 @@ private:
     std::array<std::unique_ptr<LanePanel>, kLanes> lanes;
     juce::ComboBox presetBox, takt;
     juce::TextButton prev, next, linjar;
-    DiceButton allt { String::fromUTF8 ("Slumpa ett helt nytt läge"), "ALLT" };
+    DiceButton allt { sprak::trU ("Slumpa ett helt nytt läge"), "ALLT" };
     Knob mix, ut, svang, kaos, makro, dejavu, pump;
     juce::ComboBox loop, fras;
     juce::TextButton fyll, kspar;
@@ -746,14 +747,40 @@ private:
 };
 
 //==============================================================================
-FrasEditor::FrasEditor (FrasProcessor& p) : juce::AudioProcessorEditor (p), proc (p)
+FrasEditor::FrasEditor (FrasProcessor& p) : juce::AudioProcessorEditor (&p), proc (p)
 {
     setLookAndFeel (&lnf);
-    content = std::make_unique<FrasContent> (p);
-    addAndMakeVisible (*content);
+    sprak::laddaOm();
+    byggPanel();
+    sprakKnapp.accent = sodium;
+    sprakKnapp.onClick = [this]
+    {
+        sprak::sattEngelska (! sprak::engelska());
+        // bygg om panelen efter klicket, aldrig mitt i det
+        juce::Component::SafePointer<FrasEditor> self (this);
+        juce::MessageManager::callAsync ([self] { if (self != nullptr) self->byggPanel(); });
+    };
+    addAndMakeVisible (sprakKnapp);
     setSize (kW, kH);
 }
 
 FrasEditor::~FrasEditor() { setLookAndFeel (nullptr); }
 
-void FrasEditor::resized() { content->setBounds (getLocalBounds()); }
+void FrasEditor::byggPanel()
+{
+    content.reset();
+    content = std::make_unique<FrasContent> (proc);
+    sprak::oversattAllt (*content);
+    addAndMakeVisible (*content);
+    sprakKnapp.toFront (false);
+    sprakKnapp.repaint();
+    if (getWidth() > 0) resized();
+}
+
+void FrasEditor::resized()
+{
+    content->setBounds (getLocalBounds());
+    // SV | EN, i samma skala som panelen
+    sprakKnapp.setTransform (juce::AffineTransform());
+    sprakKnapp.setBounds (18 + 260, 8 + 4, 38, 14);
+}

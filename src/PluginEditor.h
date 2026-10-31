@@ -17,6 +17,8 @@ public:
 
 private:
     ArmLnF lnf;
+    void byggPanel();
     std::unique_ptr<FrasContent> content;
+    sprak::Knapp sprakKnapp;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FrasEditor)
 };
