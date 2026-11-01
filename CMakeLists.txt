@@ -27,12 +27,26 @@ set(PHZ_EXTRA_FORMATS "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(PHZ_EXTRA_FORMATS LV2)
 endif()
+# DEMO: cmake -DFRAS_DEMO=ON ger FRAS-DEMO, ett eget plugin som kan ligga bredvid fullversionen
+option(FRAS_DEMO "Bygg demoversionen" OFF)
+if(FRAS_DEMO)
+    set(FRAS_PRODUCT "FRAS-DEMO")
+    set(FRAS_BUNDLE "com.phunkshunz.frasdemo")
+    set(FRAS_CODE Fdem)
+    set(FRAS_LV2 "https://phunkshunz.github.io/lv2/FrasDemo")
+else()
+    set(FRAS_PRODUCT "FRAS")
+    set(FRAS_BUNDLE "com.phunkshunz.fras")
+    set(FRAS_CODE Fras)
+    set(FRAS_LV2 "https://phunkshunz.github.io/lv2/Fras")
+endif()
+
 juce_add_plugin(Fras
     COMPANY_NAME "phunkshunz"
-    PRODUCT_NAME "FRAS"
-    BUNDLE_ID "com.phunkshunz.fras"
+    PRODUCT_NAME "${FRAS_PRODUCT}"
+    BUNDLE_ID "${FRAS_BUNDLE}"
     PLUGIN_MANUFACTURER_CODE Phnk
-    PLUGIN_CODE Fras
+    PLUGIN_CODE ${FRAS_CODE}
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
@@ -41,13 +55,17 @@ juce_add_plugin(Fras
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Fx Filter
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
-    LV2URI "https://phunkshunz.github.io/lv2/Fras"
+    LV2URI "${FRAS_LV2}"
     FORMATS VST3 AU Standalone ${PHZ_EXTRA_FORMATS})
 
 target_sources(Fras
     PRIVATE
         src/PluginProcessor.cpp
         src/PluginEditor.cpp)
+
+if(FRAS_DEMO)
+    target_compile_definitions(Fras PUBLIC FRAS_DEMO=1)
+endif()
 
 target_compile_definitions(Fras
     PUBLIC

@@ -460,6 +460,13 @@ public:
         for (auto& k : knobs) k.setBounds (r.removeFromLeft (w));
     }
 
+    // DEMO: allt utom FORM på/av och DJUP låses
+    void lockForDemo (std::vector<juce::Component*>& locked)
+    {
+        locked.push_back (&fx); locked.push_back (&cond); locked.push_back (&dice);
+        for (int k : { 0, 1, 2, 4, 5 }) locked.push_back (&knobs[(size_t) k]);
+    }
+
 private:
     FrasProcessor& proc;
     int li;
@@ -576,6 +583,8 @@ public:
         about = std::make_unique<AboutOverlay> (sprak::trU ("FRÄS"), sprak::trU ("geometrisk filtermaskin"));
         addChildComponent (*about);
 
+        if (FrasProcessor::isDemo) setupDemo();
+
         startTimerHz (40);
     }
 
@@ -590,7 +599,9 @@ public:
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
         auto sub = top.removeFromLeft (190);
-        g.drawText (sprak::tr ("MASKINHALLEN"), sub.removeFromTop (sub.getHeight() / 2), juce::Justification::bottomLeft);
+        if (FrasProcessor::isDemo) g.setColour (sodium);
+        g.drawText (FrasProcessor::isDemo ? sprak::tr ("DEMO · MASKINHALLEN") : sprak::tr ("MASKINHALLEN"), sub.removeFromTop (sub.getHeight() / 2), juce::Justification::bottomLeft);
+        g.setColour (muted);
         g.setFont (juce::FontOptions (10.0f));
         g.drawText (sprak::trU ("geometrisk filtermaskin"), sub, juce::Justification::topLeft);
 
@@ -612,10 +623,12 @@ public:
         top.removeFromLeft (310);
         top.removeFromRight (190); // MIX och UT
         allt.setBounds (top.removeFromRight (90));
+        if (FrasProcessor::isDemo) buyBtn.setBounds (allt.getBounds().withLeft (allt.getX() - 70));
+        if (FrasProcessor::isDemo) top.removeFromRight (70);
         top.removeFromRight (12);
         next.setBounds (top.removeFromRight (30));
         top.removeFromRight (4);
-        presetBox.setBounds (top.removeFromRight (240));
+        presetBox.setBounds (top.removeFromRight (FrasProcessor::isDemo ? 170 : 240));
         top.removeFromRight (4);
         prev.setBounds (top.removeFromRight (30));
         // mix och ut uppe till höger
@@ -711,17 +724,71 @@ private:
         {
             presetBox.addSectionHeading (cat);
             for (int i = 0; i < (int) all.size(); ++i)
-                if (sprak::trU (all[(size_t) i].cat) == cat)
+                if (sprak::trU (all[(size_t) i].cat) == cat && FrasProcessor::presetAllowed (i))
                     presetBox.addItem (sprak::trU (all[(size_t) i].name), i + 1);
         }
     }
 
     void step (int d)
     {
+        if (FrasProcessor::isDemo)
+        {
+            const auto& v = FrasProcessor::demoPresets();
+            const int n = (int) v.size();
+            const auto it = std::find (v.begin(), v.end(), proc.currentPreset.load());
+            int pos = it == v.end() ? (d > 0 ? -1 : 0) : (int) (it - v.begin());
+            proc.applyPreset (v[(size_t) ((pos + d + n) % n)]);
+            return;
+        }
         const int n = (int) presets().size();
         int cur = proc.currentPreset.load();
         cur = cur < 0 ? (d > 0 ? 0 : n - 1) : (cur + d + n) % n;
         proc.applyPreset (cur);
+    }
+
+    // ---------------- demo ----------------
+    void setupDemo()
+    {
+        std::vector<juce::Component*> l { &takt, &linjar, &kspar, &loop, &fras, &dejavu, &pump, &spara };
+        for (auto& b : sceneBtn) l.push_back (&b);
+        for (auto& lp : lanes) lp->lockForDemo (l);
+        demoLocked = l;
+        const auto tip = sprak::trU ("Finns i fullversionen");
+        for (auto* c : demoLocked)
+        {
+            c->setEnabled (false);
+            c->setAlpha (0.35f);
+            if (auto* k = dynamic_cast<Knob*> (c)) k->slider.setTooltip (tip);
+            else if (auto* t = dynamic_cast<juce::SettableTooltipClient*> (c)) t->setTooltip (tip);
+        }
+        allt.setVisible (false);
+        buyBtn.setButtonText (sprak::trU ("KÖP FULLVERSION"));
+        buyBtn.setTooltip (sprak::trU ("Lås upp allt i FRÄS: €20, eller €10 med koden jim.paa"));
+        buyBtn.setColour (juce::TextButton::buttonColourId, sodium);
+        buyBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
+        buyBtn.onClick = [] { juce::URL ("https://payhip.com/b/yeWTr").launchInDefaultBrowser(); };
+        addAndMakeVisible (buyBtn);
+        prev.setTooltip (sprak::trU ("Förra demoläget"));
+        next.setTooltip (sprak::trU ("Nästa demoläge"));
+    }
+
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        if (! FrasProcessor::isDemo || about->isVisible()) return;
+        for (auto* c : demoLocked)
+        {
+            if (! c->isShowing() || c->getWidth() < 12) continue;
+            // litet hänglås i övre högra hörnet
+            const auto b = getLocalArea (c->getParentComponent(), c->getBounds()).toFloat();
+            const float w = 8.0f, h = 6.0f;
+            juce::Rectangle<float> body (b.getRight() - w - 1.0f, b.getY() + 5.0f, w, h);
+            g.setColour (sodium);
+            g.fillRoundedRectangle (body, 1.2f);
+            juce::Path shackle;
+            shackle.addCentredArc (body.getCentreX(), body.getY(), w * 0.32f, w * 0.38f, 0.0f,
+                                   -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+            g.strokePath (shackle, juce::PathStrokeType (1.3f));
+        }
     }
 
     FrasProcessor& proc;
@@ -739,6 +806,8 @@ private:
     std::unique_ptr<ButtonAtt> linjarAtt, fyllAtt, ksparAtt;
     std::array<juce::TextButton, FrasProcessor::kScenes> sceneBtn;
     juce::TextButton spara;
+    juce::TextButton buyBtn;
+    std::vector<juce::Component*> demoLocked;
     juce::Rectangle<int> sceneArea;
     std::unique_ptr<AboutOverlay> about;
     juce::TooltipWindow tips { this, 600 };

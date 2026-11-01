@@ -5,6 +5,11 @@
 #include "Engine.h"
 #include "Presets.h"
 
+// DEMO: byggs med -DFRAS_DEMO=ON. Samma kod, men bara några rattar öppna.
+#ifndef FRAS_DEMO
+ #define FRAS_DEMO 0
+#endif
+
 class FrasProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
@@ -18,7 +23,11 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return juce::String::fromUTF8 ("FRÄS"); }
+    static constexpr bool isDemo = FRAS_DEMO != 0;
+    const juce::String getName() const override { return juce::String::fromUTF8 (isDemo ? "FRÄS DEMO" : "FRÄS"); }
+    // Demons sex lägen, ett ur varje kategori (index i presets())
+    static const std::vector<int>& demoPresets();
+    static bool presetAllowed (int index);
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -53,6 +62,10 @@ public:
 
 private:
     void timerCallback() override;
+   #if FRAS_DEMO
+    std::vector<std::pair<juce::String, float>> demoLocked; // låsta parametrar och deras värden i läget
+    void captureDemoLocks();
+   #endif
     static bool sceneSkips (const juce::String& id) { return id == "mix" || id == "ut" || id == "fyll"; }
 
     double freePpq = 0.0;

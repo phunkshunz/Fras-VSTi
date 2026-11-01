@@ -10,7 +10,31 @@ FrasProcessor::FrasProcessor()
       apvts (*this, nullptr, "FRAS", createLayout())
 {
     midiEvents.reserve (1024);
+    if (isDemo) applyPreset (demoPresets().front());
     startTimerHz (30); // hämtar scener som MIDI bett om
+}
+
+const std::vector<int>& FrasProcessor::demoPresets()
+{
+    static const std::vector<int> v = []
+    {
+        std::vector<int> out;
+        const char* names[] = { "Femkantig funk", "Kugghjul", "Gadd-hack", "Presslinje", "Marmorkulor", "Runt kicken" };
+        const auto& all = presets();
+        for (auto* nm : names)
+            for (int i = 0; i < (int) all.size(); ++i)
+                if (juce::String::fromUTF8 (all[(size_t) i].name) == juce::String::fromUTF8 (nm)) { out.push_back (i); break; }
+        if (out.empty()) out.push_back (0);
+        return out;
+    }();
+    return v;
+}
+
+bool FrasProcessor::presetAllowed (int index)
+{
+    if (! isDemo) return true;
+    const auto& d = demoPresets();
+    return std::find (d.begin(), d.end(), index) != d.end();
 }
 
 bool FrasProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -94,6 +118,7 @@ void FrasProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     {
         const auto m = meta.getMessage();
         if (midiEvents.size() >= midiEvents.capacity()) break; // aldrig allokera i ljudtråden
+        if (isDemo) break; // MIDI-gester finns i fullversionen
         if (m.isNoteOn()) midiEvents.push_back ({ meta.samplePosition, m.getNoteNumber(), m.getFloatVelocity(), true });
         else if (m.isNoteOff()) midiEvents.push_back ({ meta.samplePosition, m.getNoteNumber(), 0.0f, false });
         else if (m.isAllNotesOff() || m.isAllSoundOff())
@@ -122,7 +147,7 @@ void FrasProcessor::setParam (const juce::String& id, float realValue)
 void FrasProcessor::applyPreset (int index)
 {
     const auto& all = presets();
-    if (index < 0 || index >= (int) all.size()) return;
+    if (index < 0 || index >= (int) all.size() || ! presetAllowed (index)) return;
     const auto& pr = all[(size_t) index];
     for (int i = 0; i < kLanes; ++i)
     {
@@ -148,10 +173,26 @@ void FrasProcessor::applyPreset (int index)
     setParam ("kspar", pr.kspar ? 1.0f : 0.0f);
     setParam ("pump", pr.pump);
     currentPreset.store (index);
+   #if FRAS_DEMO
+    captureDemoLocks();
+   #endif
 }
+
+#if FRAS_DEMO
+void FrasProcessor::captureDemoLocks()
+{
+    juce::StringArray ids { "takt", "linjar", "loop", "dejavu", "frasfyll", "kspar", "pump" };
+    for (int i = 0; i < kLanes; ++i)
+        for (auto* x : { "fx", "sides", "rot", "spin", "tone", "len", "cond" }) ids.add (lid (i, x));
+    demoLocked.clear();
+    for (const auto& id : ids)
+        if (auto* v = apvts.getRawParameterValue (id)) demoLocked.push_back ({ id, v->load() });
+}
+#endif
 
 void FrasProcessor::randomiseLane (int i)
 {
+    if (isDemo) return;
     auto& r = juce::Random::getSystemRandom();
     static const int goodSides[] = { 3, 4, 5, 5, 6, 7, 7, 8, 9, 11, 12, 16 };
     setParam (lid (i, "on"), 1.0f);
@@ -171,6 +212,7 @@ void FrasProcessor::randomiseLane (int i)
 
 void FrasProcessor::randomiseAll()
 {
+    if (isDemo) return;
     auto& r = juce::Random::getSystemRandom();
     const int active = 2 + r.nextInt (3); // 2-4 former
     for (int i = 0; i < kLanes; ++i)
@@ -190,6 +232,7 @@ void FrasProcessor::randomiseAll()
 
 void FrasProcessor::storeScene (int i)
 {
+    if (isDemo) return;
     if (i < 0 || i >= kScenes) return;
     auto& sc = scenes[(size_t) i];
     sc.clear();
@@ -202,6 +245,7 @@ void FrasProcessor::storeScene (int i)
 
 void FrasProcessor::recallScene (int i)
 {
+    if (isDemo) return;
     if (! sceneStored (i)) return;
     for (const auto& [id, v] : scenes[(size_t) i])
         if (auto* prm = apvts.getParameter (id))
@@ -216,6 +260,12 @@ void FrasProcessor::recallScene (int i)
 
 void FrasProcessor::timerCallback()
 {
+   #if FRAS_DEMO
+    // låsta parametrar (även automation från DAW:en) går tillbaka till läget
+    for (const auto& [id, v] : demoLocked)
+        if (auto* raw = apvts.getRawParameterValue (id); raw != nullptr && std::abs (raw->load() - v) > 1.0e-4f)
+            setParam (id, v);
+   #endif
     const int s = engine.pendingScene.exchange (-1);
     if (s >= 0) recallScene (s);
 }
@@ -241,6 +291,7 @@ void FrasProcessor::getStateInformation (juce::MemoryBlock& dest)
 
 void FrasProcessor::setStateInformation (const void* data, int size)
 {
+    if (isDemo) return; // demon sparar inget: den startar alltid på första läget
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
         {
