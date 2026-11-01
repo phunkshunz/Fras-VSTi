@@ -29,7 +29,7 @@ public:
     static const std::vector<int>& demoPresets();
     static bool presetAllowed (int index);
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }   // MIDI UT: huggen som noter
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.5; }
     int getNumPrograms() override { return 1; }
@@ -66,7 +66,10 @@ private:
     std::vector<std::pair<juce::String, float>> demoLocked; // låsta parametrar och deras värden i läget
     void captureDemoLocks();
    #endif
-    static bool sceneSkips (const juce::String& id) { return id == "mix" || id == "ut" || id == "fyll"; }
+    static bool sceneSkips (const juce::String& id) { return id == "mix" || id == "ut" || id == "fyll" || id == "glid" || id == "midiut"; }
+    struct Glide { juce::String id; float from, to; };
+    std::vector<Glide> glide;
+    double glideStart = 0.0, glideLen = 0.0;
 
     double freePpq = 0.0;
     std::vector<float> monoBuf;

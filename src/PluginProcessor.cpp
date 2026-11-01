@@ -72,6 +72,8 @@ Patch FrasProcessor::readPatch() const
         l.tone = pv (apvts, lid (i, "tone"));
         l.len = pv (apvts, lid (i, "len"));
         l.cond = juce::jlimit (0, geo::CondCount - 1, (int) pv (apvts, lid (i, "cond")));
+        l.fx2mode = juce::jlimit (0, 3, (int) pv (apvts, lid (i, "fx2m")));
+        l.fx2 = l.fx2mode > 0 ? juce::jlimit (0, FxCount - 1, (int) pv (apvts, lid (i, "fx2"))) : -1;
     }
     p.cycleBeats = taktBeats ((int) pv (apvts, "takt"));
     p.svang = pv (apvts, "svang");
@@ -86,6 +88,11 @@ Patch FrasProcessor::readPatch() const
     p.pump = pv (apvts, "pump");
     p.mix = pv (apvts, "mix");
     p.outGain = juce::Decibels::decibelsToGain (pv (apvts, "ut"));
+    p.basHz = basHz ((int) pv (apvts, "bas"));
+    p.karaktar = juce::jlimit (0, 2, (int) pv (apvts, "karaktar"));
+    p.tonart = (int) pv (apvts, "tonart") - 1;
+    p.folj = foljAmt ((int) pv (apvts, "folj"));
+    p.midiUt = ! isDemo && pv (apvts, "midiut") > 0.5f;
     return p;
 }
 
@@ -131,6 +138,12 @@ void FrasProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
     engine.process (readPatch(), bpm, ppq, L, R, n, midiEvents.data(), (int) midiEvents.size());
     midi.clear();
+    // MIDI UT: varje hugg som en not (C2 = form 1 ... D#2 = form 4) på kanal 1
+    for (int k = 0; k < engine.midiOutN; ++k)
+    {
+        const auto& m = engine.midiOut[(size_t) k];
+        midi.addEvent (m.on ? juce::MidiMessage::noteOn (1, m.note, (juce::uint8) m.vel) : juce::MidiMessage::noteOff (1, m.note), juce::jlimit (0, n - 1, m.offset));
+    }
 
     if (buffer.getNumChannels() == 1)
         for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + R[i]);
@@ -165,7 +178,12 @@ void FrasProcessor::applyPreset (int index)
         setParam (lid (i, "tone"), l.tone);
         setParam (lid (i, "len"), l.len);
         setParam (lid (i, "cond"), (float) l.cond);
+        setParam (lid (i, "fx2m"), (float) pr.x[i].fx2mode);
+        setParam (lid (i, "fx2"), (float) (pr.x[i].fx2 >= 0 ? pr.x[i].fx2 : FxStutt));
     }
+    setParam ("bas", (float) pr.bas);
+    setParam ("karaktar", (float) pr.karaktar);
+    setParam ("folj", (float) pr.folj);
     setParam ("takt", (float) pr.takt);
     setParam ("svang", pr.svang);
     setParam ("kaos", pr.kaos);
@@ -185,9 +203,9 @@ void FrasProcessor::applyPreset (int index)
 #if FRAS_DEMO
 void FrasProcessor::captureDemoLocks()
 {
-    juce::StringArray ids { "takt", "linjar", "loop", "dejavu", "frasfyll", "kspar", "pump" };
+    juce::StringArray ids { "takt", "linjar", "loop", "dejavu", "frasfyll", "kspar", "pump", "bas", "karaktar", "tonart", "folj", "glid", "midiut" };
     for (int i = 0; i < kLanes; ++i)
-        for (auto* x : { "fx", "sides", "rot", "spin", "tone", "len", "cond" }) ids.add (lid (i, x));
+        for (auto* x : { "fx", "sides", "rot", "spin", "tone", "len", "cond", "fx2m", "fx2" }) ids.add (lid (i, x));
     demoLocked.clear();
     for (const auto& id : ids)
         if (auto* v = apvts.getRawParameterValue (id)) demoLocked.push_back ({ id, v->load() });
@@ -211,6 +229,9 @@ void FrasProcessor::randomiseLane (int i)
     // oftast ALLTID, ibland ett villkor som ger frasstruktur
     static const int conds[] = { 0, 0, 0, 0, 1, 2, 3, 6, 8, 9 };
     setParam (lid (i, "cond"), (float) conds[r.nextInt (10)]);
+    // ibland en andra effekt på vissa hörn
+    setParam (lid (i, "fx2m"), r.nextFloat() < 0.35f ? (float) (1 + r.nextInt (3)) : 0.0f);
+    setParam (lid (i, "fx2"), (float) r.nextInt (FxCount));
     currentPreset.store (-1);
 }
 
@@ -251,13 +272,23 @@ void FrasProcessor::recallScene (int i)
 {
     if (isDemo) return;
     if (! sceneStored (i)) return;
+    const double beats = glidBeats ((int) pv (apvts, "glid"));
+    glide.clear();
     for (const auto& [id, v] : scenes[(size_t) i])
         if (auto* prm = apvts.getParameter (id))
         {
+            // SCENGLID: rattarna glider till scenen, val och knappar byts direkt
+            if (beats > 0.0 && dynamic_cast<juce::AudioParameterFloat*> (prm) != nullptr && std::abs (prm->getValue() - v) > 1.0e-4f)
+            {
+                glide.push_back ({ id, prm->getValue(), v });
+                continue;
+            }
             prm->beginChangeGesture();
             prm->setValueNotifyingHost (v);
             prm->endChangeGesture();
         }
+    glideStart = engine.ppqLive.load();
+    glideLen = beats;
     currentScene.store (i);
     currentPreset.store (-1);
 }
@@ -272,6 +303,16 @@ void FrasProcessor::timerCallback()
    #endif
     const int s = engine.pendingScene.exchange (-1);
     if (s >= 0) recallScene (s);
+
+    // SCENGLID: följer takten (även när transporten står, eftersom FRÄS då snurrar i eget tempo)
+    if (! glide.empty())
+    {
+        const double t = juce::jlimit (0.0, 1.0, (engine.ppqLive.load() - glideStart) / juce::jmax (0.001, glideLen));
+        const float k = (float) (t * t * (3.0 - 2.0 * t));   // mjuk start och landning
+        for (const auto& g : glide)
+            if (auto* prm = apvts.getParameter (g.id)) prm->setValueNotifyingHost (g.from + (g.to - g.from) * k);
+        if (t >= 1.0 || engine.ppqLive.load() < glideStart) glide.clear();
+    }
 }
 
 void FrasProcessor::getStateInformation (juce::MemoryBlock& dest)

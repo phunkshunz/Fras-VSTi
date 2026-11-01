@@ -7,6 +7,8 @@
 namespace fr
 {
 struct PLane { bool on; int fx; int sides; float rotDeg, spin, amt, tone, len; int cond; };
+// 0.5: andra effekt per hörn (fx2, läge 0 av / 1 varannat / 2 sista / 3 slump)
+struct PX { int fx2 = -1; int fx2mode = 0; };
 struct Preset
 {
     const char* cat;
@@ -14,11 +16,13 @@ struct Preset
     PLane l[kLanes];
     int takt; float svang, kaos, makro; bool linjar;
     int loop; float dejavu; int fras; bool kspar; float pump;
+    PX x[kLanes] {};
+    int bas = 0, karaktar = 0, folj = 0;   // bas-skydd (0 av, 1 80, 2 120, 3 180 Hz), filterkaraktär, följ
 };
 
 inline const juce::StringArray& presetCats()
 {
-    static const juce::StringArray c { "FUNK", u8 ("STÖK"), u8 ("LINJÄRT"), "FABRIK", u8 ("DÉJÀ VU"), "KICKEN STYR" };
+    static const juce::StringArray c { "FUNK", u8 ("STÖK"), u8 ("LINJÄRT"), "FABRIK", u8 ("DÉJÀ VU"), "KICKEN STYR", "DUB", u8 ("METALL & RÖST"), "PROFFS" };
     return c;
 }
 
@@ -66,6 +70,22 @@ inline const std::vector<Preset>& presets()
         { "KICKEN STYR", "Pumpfräs",      { { true, FxPop, 8, 0, 0, 0.9f, 0.7f, 0.6f, 0 }, { true, FxKam, 5, 0, 0.2f, 0.7f, 0.5f, 0.4f, 0 }, off, off }, 1, 0.3f, 0.2f, 0.6f, false, 2, 0.8f, 0, false, 1.0f },
         { "KICKEN STYR", "Linjärt mot kick", { { true, FxPop, 5, 0, 0, 0.9f, 0.55f, 0.6f, 0 }, { true, FxBak, 7, 0, 0, 0.8f, 0.25f, 0.5f, 0 }, { true, FxTyst, 4, 22, 0, 0.7f, 0.5f, 0.4f, 0 }, { true, FxFrys, 3, 0, 0, 0.6f, 0.5f, 0.5f, 3 } }, 1, 0.35f, 0.3f, 0.55f, true, 2, 0.75f, 3, true, 0.4f },
         { "KICKEN STYR", "Fräsen kör över", { { true, FxStutt, 11, 0, 0.5f, 0.9f, 0.0f, 0.4f, 0 }, { true, FxKrasch, 7, 0, -0.4f, 0.8f, 0.8f, 0.4f, 0 }, { true, FxTejp, 2, 45, 0, 0.9f, 0.5f, 0.9f, 4 }, { true, FxPop, 5, 0, 0, 0.9f, 0.75f, 0.35f, 9 } }, 1, 0.3f, 0.6f, 0.8f, false, 3, 0.8f, 2, true, 0.8f },
+        // ---------- DUB: kast in i ekot, omvända svansar och rum. Bas-skyddet håller botten tajt.
+        { "DUB", "Kast i tunneln",  { { true, FxDub, 4, 45, 0, 0.75f, 0.4f, 0.25f, 3 }, { true, FxPop, 5, 0, 0, 0.8f, 0.6f, 0.45f, 0 }, off, off }, 1, 0.3f, 0.0f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0 },
+        { "DUB", "Sista ordet",     { { true, FxPop, 4, 0, 0, 0.85f, 0.55f, 0.5f, 0 }, { true, FxDub, 1, 315, 0, 0.8f, 0.7f, 0.3f, 6 }, off, off }, 1, 0.25f, 0.0f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0 },
+        { "DUB", "Baklänges rum",   { { true, FxOmvand, 2, 90, 0, 0.85f, 0.35f, 0.9f, 0 }, { true, FxTyst, 8, 22, 0, 0.5f, 0.5f, 0.25f, 0 }, off, off }, 1, 0.2f, 0.0f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 0, 0 },
+        { "DUB", "Ekokammare",      { { true, FxDub, 5, 0, 0.2f, 0.7f, 0.2f, 0.2f, 0 }, { true, FxFlans, 3, 30, 0, 0.7f, 0.6f, 0.5f, 0 }, { true, FxOmvand, 1, 270, 0, 0.7f, 0.0f, 0.9f, 4 }, off }, 2, 0.2f, 0.1f, 0.55f, false, 3, 0.6f, 0, false, 0.0f, {}, 2, 1, 0 },
+        // ---------- METALL & RÖST: ring, formant, skift och fläns
+        { "METALL & RÖST", "Robotprat",     { { true, FxFormant, 5, 0, 0, 0.85f, 0.25f, 0.55f, 0 }, { true, FxRing, 3, 40, 0, 0.6f, 0.55f, 0.35f, 0 }, off, off }, 1, 0.35f, 0.05f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 0, 0 },
+        { "METALL & RÖST", "Jetplan",       { { true, FxFlans, 4, 0, 0, 0.9f, 0.85f, 0.7f, 0 }, { true, FxPop, 7, 0, 0.3f, 0.6f, 0.6f, 0.35f, 0 }, off, off }, 1, 0.2f, 0.0f, 0.55f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0 },
+        { "METALL & RÖST", "Kvintsprång",   { { true, FxSkift, 5, 0, 0, 0.8f, 0.85f, 0.4f, 0 }, { true, FxStutt, 4, 45, 0, 0.7f, 0.25f, 0.4f, 0 }, off, off }, 1, 0.3f, 0.1f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, { {}, { FxSkift, 1 }, {}, {} }, 2, 0, 0 },
+        { "METALL & RÖST", "Plåtrobot",     { { true, FxRing, 7, 0, 0.2f, 0.75f, 0.35f, 0.4f, 0 }, { true, FxKam, 5, 20, 0, 0.6f, 0.45f, 0.4f, 0 }, { true, FxPisk, 3, 0, 0, 0.8f, 0.5f, 0.6f, 0 }, off }, 1, 0.2f, 0.15f, 0.6f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 2, 0 },
+        { "METALL & RÖST", "Piskrapp",      { { true, FxPisk, 6, 0, 0, 0.9f, 0.5f, 0.55f, 0 }, { true, FxPop, 4, 45, 0, 0.8f, 0.55f, 0.45f, 0 }, off, off }, 1, 0.4f, 0.0f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0 },
+        // ---------- PROFFS: allt nytt på en gång, med bas-skydd och följ
+        { "PROFFS", "Hörnspel",        { { true, FxPop, 5, 0, 0, 0.85f, 0.6f, 0.45f, 0 }, { true, FxStutt, 7, 0, 0, 0.75f, 0.25f, 0.4f, 0 }, off, off }, 1, 0.35f, 0.1f, 0.55f, false, 2, 0.0f, 0, false, 0.0f, { { FxDub, 2 }, { FxBak, 1 }, {}, {} }, 2, 1, 1 },
+        { "PROFFS", "Följer låten",    { { true, FxPop, 8, 0, 0, 0.9f, 0.65f, 0.4f, 0 }, { true, FxFormant, 5, 30, 0, 0.6f, 0.5f, 0.45f, 0 }, { true, FxTyst, 16, 0, 0, 0.4f, 0.5f, 0.2f, 0 }, off }, 1, 0.3f, 0.1f, 0.55f, false, 2, 0.0f, 0, false, 0.0f, { {}, { FxRing, 3 }, {}, {} }, 2, 1, 3 },
+        { "PROFFS", "Fet funk",        { { true, FxPop, 5, 0, 0, 0.9f, 0.55f, 0.55f, 0 }, { true, FxSkar, 7, 25, 0, 0.6f, 0.4f, 0.35f, 0 }, { true, FxFlans, 3, 0, 0, 0.5f, 0.5f, 0.6f, 0 }, off }, 1, 0.45f, 0.0f, 0.55f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 2 },
+        { "PROFFS", "Arg maskin",      { { true, FxPop, 7, 0, 0.3f, 0.9f, 0.7f, 0.35f, 0 }, { true, FxKrasch, 5, 0, -0.3f, 0.6f, 0.6f, 0.35f, 0 }, { true, FxSkift, 3, 60, 0, 0.6f, 0.0f, 0.4f, 1 }, off }, 1, 0.2f, 0.3f, 0.7f, false, 2, 0.6f, 0, true, 0.3f, { { FxRing, 3 }, {}, {}, {} }, 2, 2, 2 },
     };
     return p;
 }

@@ -406,6 +406,20 @@ public:
         cond.setTooltip (sprak::trU ("Villkor: när formen får hugga"));
         addAndMakeVisible (cond);
 
+        // EFFEKT PER HÖRN: en andra effekt på vissa hörn
+        fx2m.addItemList (fx2ModeNames(), 1);
+        fx2m.setColour (juce::ComboBox::arrowColourId, col);
+        fx2mAtt = std::make_unique<ComboAtt> (proc.apvts, lid (li, "fx2m"), fx2m);
+        fx2m.setTooltip (sprak::trU ("Effekt per hörn: vilka hörn som hugger med effekt 2 i stället"));
+        fx2m.onChange = [this] { fx2.setEnabled (fx2m.getSelectedItemIndex() > 0); repaint(); };
+        addAndMakeVisible (fx2m);
+        fx2.addItemList (fxNames(), 1);
+        fx2.setColour (juce::ComboBox::arrowColourId, col);
+        fx2Att = std::make_unique<ComboAtt> (proc.apvts, lid (li, "fx2"), fx2);
+        fx2.setTooltip (sprak::trU ("Effekt 2: används på hörnen som HÖRN-valet pekar ut"));
+        fx2.setEnabled (fx2m.getSelectedItemIndex() > 0);
+        addAndMakeVisible (fx2);
+
         dice.onClick = [this] { dice.roll(); proc.randomiseLane (li); };
         addAndMakeVisible (dice);
 
@@ -440,7 +454,7 @@ public:
         g.setFont (juce::FontOptions (10.5f));
         const int fxi = juce::jlimit (0, FxCount - 1, fx.getSelectedItemIndex());
         const int ci = juce::jlimit (0, geo::CondCount - 1, cond.getSelectedItemIndex());
-        g.drawFittedText (ci > 0 ? condHelp()[ci] : fxHelp()[fxi], helpArea, juce::Justification::centredLeft, 2, 0.9f);
+        if (! helpArea.isEmpty()) g.drawFittedText (ci > 0 ? condHelp()[ci] : fxHelp()[fxi], helpArea, juce::Justification::centredLeft, 2, 0.9f);
     }
 
     void resized() override
@@ -453,8 +467,12 @@ public:
         top.removeFromLeft (6);
         cond.setBounds (top.removeFromLeft (88));
         dice.setBounds (top.removeFromRight (26));
-        top.removeFromLeft (10); top.removeFromRight (6);
-        helpArea = top;
+        top.removeFromRight (6);
+        top.removeFromLeft (6);
+        fx2m.setBounds (top.removeFromLeft (juce::jmin (118, top.getWidth() / 2)));
+        top.removeFromLeft (4);
+        fx2.setBounds (top);
+        helpArea = {};
         r.removeFromTop (4);
         const int w = r.getWidth() / 6;
         for (auto& k : knobs) k.setBounds (r.removeFromLeft (w));
@@ -463,7 +481,7 @@ public:
     // DEMO: allt utom FORM på/av och DJUP låses
     void lockForDemo (std::vector<juce::Component*>& locked)
     {
-        locked.push_back (&fx); locked.push_back (&cond); locked.push_back (&dice);
+        locked.push_back (&fx); locked.push_back (&cond); locked.push_back (&dice); locked.push_back (&fx2m); locked.push_back (&fx2);
         for (int k : { 0, 1, 2, 4, 5 }) locked.push_back (&knobs[(size_t) k]);
     }
 
@@ -471,11 +489,11 @@ private:
     FrasProcessor& proc;
     int li;
     juce::TextButton onBtn;
-    juce::ComboBox fx, cond;
+    juce::ComboBox fx, cond, fx2m, fx2;
     DiceButton dice { sprak::trU ("Slumpa den här formen") };
     std::array<Knob, 6> knobs;
     std::unique_ptr<ButtonAtt> onAtt;
-    std::unique_ptr<ComboAtt> fxAtt, condAtt;
+    std::unique_ptr<ComboAtt> fxAtt, condAtt, fx2mAtt, fx2Att;
     juce::Rectangle<int> helpArea;
 };
 } // namespace
@@ -558,6 +576,30 @@ public:
         linjar.setTooltip (sprak::trU ("Ett hugg åt gången. Nytt hugg tystar de andra, som linjärt trumspel"));
         linjarAtt = std::make_unique<ButtonAtt> (proc.apvts, "linjar", linjar);
         addAndMakeVisible (linjar);
+
+        // 0.5: bas-skydd, karaktär, tonart, följ, scenglid och MIDI ut
+        struct Val { juce::ComboBox* box; const char* id; const juce::StringArray* names; const char* tip; };
+        const Val vals[] = {
+            { &basBox, "bas", &basNames(), "Bas-skydd: allt under frekvensen går orört förbi effekterna, i mono. Kick och sub står tajta" },
+            { &karBox, "karaktar", &karaktarNames(), "Filterkaraktär för POP och SKÄR. REN = rent, FET = varmt och runt, ARG = skrikig resonans" },
+            { &tonBox, "tonart", &tonartNames(), "KAM och RING stäms i tonarten (naturlig moll). En hållen MIDI-ton från C4 och uppåt väljer tonart live" },
+            { &foljBox, "folj", &foljNames(), "Följ: huggen slår hårdare där ljudet slår och svagare i dalarna. FULL hugger inte alls i tystnad" },
+            { &glidBox, "glid", &glidNames(), "Scenbyte: direkt, eller låt rattarna glida över till den nya scenen under 1, 2 eller 4 takter" },
+        };
+        for (const auto& v : vals)
+        {
+            v.box->addItemList (*v.names, 1);
+            v.box->setTooltip (sprak::trU (v.tip));
+            valAtt.push_back (std::make_unique<ComboAtt> (proc.apvts, v.id, *v.box));
+            addAndMakeVisible (*v.box);
+        }
+        basBox.setColour (juce::ComboBox::arrowColourId, concrete);
+        midiUt.setButtonText ("MIDI UT");
+        midiUt.setClickingTogglesState (true);
+        midiUt.setColour (juce::TextButton::buttonOnColourId, violet);
+        midiUt.setTooltip (sprak::trU ("Varje hugg skickas ut som en MIDI-not på kanal 1: C2 = form 1, C#2 = form 2, D2 = form 3, D#2 = form 4"));
+        midiUtAtt = std::make_unique<ButtonAtt> (proc.apvts, "midiut", midiUt);
+        addAndMakeVisible (midiUt);
 
         for (int i = 0; i < FrasProcessor::kScenes; ++i)
         {
@@ -657,7 +699,7 @@ public:
         stripArea = left;
         strip.setBounds (stripArea.reduced (12, 10));
 
-        globalArea = r.removeFromBottom (170);
+        globalArea = r.removeFromBottom (232);
         r.removeFromBottom (10);
         const int lh = (r.getHeight() - 3 * 8) / kLanes;
         for (int i = 0; i < kLanes; ++i)
@@ -667,6 +709,19 @@ public:
         }
 
         auto ga = globalArea.reduced (12, 10);
+        {
+            // två rader med de nya valen längst ner
+            auto rows = ga.removeFromBottom (58);
+            auto r1 = rows.removeFromTop (26); rows.removeFromTop (6); auto r2 = rows;
+            const int w3 = (r1.getWidth() - 12) / 3;
+            basBox.setBounds (r1.removeFromLeft (w3)); r1.removeFromLeft (6);
+            karBox.setBounds (r1.removeFromLeft (w3)); r1.removeFromLeft (6);
+            tonBox.setBounds (r1);
+            foljBox.setBounds (r2.removeFromLeft (w3)); r2.removeFromLeft (6);
+            glidBox.setBounds (r2.removeFromLeft (w3)); r2.removeFromLeft (6);
+            midiUt.setBounds (r2);
+            ga.removeFromBottom (6);
+        }
         auto colA = ga.removeFromLeft (108);
         takt.setBounds (colA.removeFromTop (28)); colA.removeFromTop (10);
         linjar.setBounds (colA.removeFromTop (30)); colA.removeFromTop (10);
@@ -749,7 +804,7 @@ private:
     // ---------------- demo ----------------
     void setupDemo()
     {
-        std::vector<juce::Component*> l { &takt, &linjar, &kspar, &loop, &fras, &dejavu, &pump, &spara };
+        std::vector<juce::Component*> l { &takt, &linjar, &kspar, &loop, &fras, &dejavu, &pump, &spara, &basBox, &karBox, &tonBox, &foljBox, &glidBox, &midiUt };
         for (auto& b : sceneBtn) l.push_back (&b);
         for (auto& lp : lanes) lp->lockForDemo (l);
         demoLocked = l;
@@ -763,7 +818,7 @@ private:
         }
         allt.setVisible (false);
         buyBtn.setButtonText (sprak::trU ("KÖP FULLVERSION"));
-        buyBtn.setTooltip (sprak::trU ("Lås upp allt i FRÄS: €20, eller €10 med koden jim.paa"));
+        buyBtn.setTooltip (sprak::trU ("Lås upp allt i FRÄS: €20, eller alla 13 maskiner för €89"));
         buyBtn.setColour (juce::TextButton::buttonColourId, sodium);
         buyBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
         buyBtn.onClick = [] { juce::URL ("https://payhip.com/b/yeWTr").launchInDefaultBrowser(); };
@@ -801,6 +856,10 @@ private:
     DiceButton allt { sprak::trU ("Slumpa ett helt nytt läge"), "ALLT" };
     Knob mix, ut, svang, kaos, makro, dejavu, pump;
     juce::ComboBox loop, fras;
+    juce::ComboBox basBox, karBox, tonBox, foljBox, glidBox;
+    juce::TextButton midiUt;
+    std::vector<std::unique_ptr<ComboAtt>> valAtt;
+    std::unique_ptr<ButtonAtt> midiUtAtt;
     juce::TextButton fyll, kspar;
     std::unique_ptr<ComboAtt> taktAtt, loopAtt, frasAtt;
     std::unique_ptr<ButtonAtt> linjarAtt, fyllAtt, ksparAtt;

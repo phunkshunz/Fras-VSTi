@@ -87,6 +87,26 @@ Gesterna gäller så länge tangenten hålls. Släpp den, så är FRÄS tillbaka
 - **MAKRO:** en stor ratt för allt. Längst ner lugnt, uppåt mer djup och resonans, över 60 % kommer kaoset in.
 - **ALLT:** slumpar ett helt nytt läge. **Mix** och **Ut** uppe till höger.
 
+### Nytt i 0.5
+
+**Sju nya effekter:** FLÄNS (jetsvep), RING (ringmodulator), DUB-KAST (bara hugget kastas in i ett pingpong-eko), SKIFT (hugget hoppar i tonhöjd), FORMANT (ljudet pratar a-e-o), PISK (ljudet piskas från sida till sida) och OMVÄND SVANS (det som nyss lät spelas baklänges genom ett rum och sväller upp).
+
+**Effekt per hörn:** under varje form väljer du HÖRN (varannat, sista eller slump) och en effekt 2. Då hugger samma form med två olika effekter, till exempel POP på hörn 1 och DUB-KAST på det sista.
+
+**BAS-SKYDD:** allt under 80, 120 eller 180 Hz går orört förbi effekterna, i mono. Kick och sub står kvar tajta hur mycket du än fräser.
+
+**FILTER: REN / FET / ARG:** karaktären på POP och SKÄR. FET är varm och rund, ARG har skrikig resonans.
+
+**TONART:** KAM och RING stäms i låtens tonart (naturlig moll). En hållen MIDI-ton från C4 och uppåt byter tonart live.
+
+**FÖLJ:** huggen slår hårdare där ljudet slår och svagare i dalarna. FULL hugger inte alls i tystnad.
+
+**SCEN: GLID:** byter du scen glider rattarna över till den nya under 1, 2 eller 4 takter i stället för att hoppa.
+
+**MIDI UT:** varje hugg skickas ut som en not på kanal 1 (C2 = form 1 till D#2 = form 4), så att FRÄS kan trigga trummor eller BETONG i samma rytm.
+
+**Ljudkvalitet:** tejpstoppet låter som ett riktigt band (diskanten försvinner när farten sjunker, och motorn svajar lite), STUTT, BAKLÄNGES och FRYS har mjukare kanter som låter lika i alla samplingsfrekvenser, och utgångens mättning är anti-aliasad.
+
 ### Presets
 34 lägen i sex kategorier: FUNK, STÖK, LINJÄRT, FABRIK, DÉJÀ VU och KICKEN STYR.
 

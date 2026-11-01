@@ -88,6 +88,42 @@ inline const juce::StringArray& frasNames()
 }
 inline int frasTakter (int i) { static const int v[] = { 0, 2, 4, 8, 16 }; return v[juce::jlimit (0, 4, i)]; }
 
+// Nya val i 0.5 (ligger sist i parameterlistan så att gamla projekt och automation behåller sina platser)
+inline const juce::StringArray& fx2ModeNames()
+{
+    static const juce::StringArray n { u8 ("HÖRN: EN EFFEKT"), u8 ("HÖRN: VARANNAT"), u8 ("HÖRN: SISTA"), u8 ("HÖRN: SLUMP") };
+    return n;
+}
+inline const juce::StringArray& basNames()
+{
+    static const juce::StringArray n { "BAS-SKYDD AV", "BAS-SKYDD 80 Hz", "BAS-SKYDD 120 Hz", "BAS-SKYDD 180 Hz" };
+    return n;
+}
+inline float basHz (int i) { static const float v[] = { 0.0f, 80.0f, 120.0f, 180.0f }; return v[juce::jlimit (0, 3, i)]; }
+inline const juce::StringArray& karaktarNames()
+{
+    static const juce::StringArray n { "FILTER: REN", "FILTER: FET", "FILTER: ARG" };
+    return n;
+}
+inline const juce::StringArray& tonartNames()
+{
+    static const juce::StringArray n { "TONART: FRI", "TONART C", "TONART C#", "TONART D", "TONART D#", "TONART E", "TONART F",
+                                       "TONART F#", "TONART G", "TONART G#", "TONART A", "TONART A#", "TONART B" };
+    return n;
+}
+inline const juce::StringArray& foljNames()
+{
+    static const juce::StringArray n { u8 ("FÖLJ AV"), u8 ("FÖLJ LÄTT"), u8 ("FÖLJ MEDEL"), u8 ("FÖLJ FULL") };
+    return n;
+}
+inline float foljAmt (int i) { static const float v[] = { 0.0f, 0.33f, 0.66f, 1.0f }; return v[juce::jlimit (0, 3, i)]; }
+inline const juce::StringArray& glidNames()
+{
+    static const juce::StringArray n { "SCEN: DIREKT", "SCEN: GLID 1 takt", "SCEN: GLID 2 takter", "SCEN: GLID 4 takter" };
+    return n;
+}
+inline double glidBeats (int i) { static const double v[] = { 0.0, 4.0, 8.0, 16.0 }; return v[juce::jlimit (0, 3, i)]; }
+
 inline juce::String lid (int lane, const char* name) { return "l" + juce::String (lane + 1) + "_" + name; }
 
 inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
@@ -130,6 +166,20 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "mix", 1 }, "Mix", NormalisableRange<float> (0.0f, 1.0f), 1.0f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ut", 1 }, "Ut", NormalisableRange<float> (-24.0f, 12.0f), 0.0f,
                AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " dB"; })));
+
+    // ---- 0.5: effekt per hörn, bas-skydd, karaktär, tonart, följ, scenglid, MIDI ut
+    for (int i = 0; i < kLanes; ++i)
+    {
+        const String n = "Form " + String (i + 1) + " ";
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { lid (i, "fx2m"), 1 }, n + "Horn-lage", fx2ModeNames(), 0));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { lid (i, "fx2"), 1 }, n + "Effekt 2", fxNames(), FxStutt));
+    }
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "bas", 1 }, "Bas-skydd", basNames(), 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "karaktar", 1 }, "Filterkaraktar", karaktarNames(), 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "tonart", 1 }, "Tonart", tonartNames(), 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "folj", 1 }, "Folj", foljNames(), 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "glid", 1 }, "Scenglid", glidNames(), 0));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "midiut", 1 }, "MIDI ut", false));
     return l;
 }
 } // namespace fr
