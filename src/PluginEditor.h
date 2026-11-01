@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "Gui.h"
 #include "About.h"
+#include "Licens.h"
 
 class FrasContent;
 
@@ -20,5 +21,6 @@ private:
     void byggPanel();
     std::unique_ptr<FrasContent> content;
     sprak::Knapp sprakKnapp;
+    licens::Ruta licensRuta; // fullversionen: ber om nyckeln tills maskinen är upplåst
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FrasEditor)
 };

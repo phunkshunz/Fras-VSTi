@@ -830,6 +830,7 @@ FrasEditor::FrasEditor (FrasProcessor& p) : juce::AudioProcessorEditor (&p), pro
         juce::MessageManager::callAsync ([self] { if (self != nullptr) self->byggPanel(); });
     };
     addAndMakeVisible (sprakKnapp);
+    if (! FrasProcessor::isDemo) addChildComponent (licensRuta);
     setSize (kW, kH);
 }
 
@@ -842,6 +843,8 @@ void FrasEditor::byggPanel()
     sprak::oversattAllt (*content);
     addAndMakeVisible (*content);
     sprakKnapp.toFront (false);
+    licensRuta.texter();
+    licensRuta.toFront (false);
     sprakKnapp.repaint();
     if (getWidth() > 0) resized();
 }
@@ -852,4 +855,6 @@ void FrasEditor::resized()
     // SV | EN, i samma skala som panelen
     sprakKnapp.setTransform (juce::AffineTransform());
     sprakKnapp.setBounds (18 + 260, 8 + 4, 38, 14);
+    licensRuta.setBounds (getLocalBounds());
+    licensRuta.toFront (false);
 }

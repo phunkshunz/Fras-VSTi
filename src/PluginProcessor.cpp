@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "Licens.h"
 #include "PluginEditor.h"
 
 using namespace fr;
@@ -9,6 +10,7 @@ FrasProcessor::FrasProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "FRAS", createLayout())
 {
+    if (! FrasProcessor::isDemo) licens::kontrollera(); // fullversionen: finns en giltig nyckel?
     midiEvents.reserve (1024);
     if (isDemo) applyPreset (demoPresets().front());
     startTimerHz (30); // hämtar scener som MIDI bett om
@@ -89,6 +91,8 @@ Patch FrasProcessor::readPatch() const
 
 void FrasProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    // Ingen giltig nyckel: rakt igenom tills maskinen låses upp
+    if (! FrasProcessor::isDemo && ! licens::upplast().load (std::memory_order_relaxed)) { for (int c = getTotalNumInputChannels(); c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, buffer.getNumSamples()); midi.clear(); return; }
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     if (n == 0) return;
