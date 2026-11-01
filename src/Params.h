@@ -12,11 +12,14 @@ constexpr int kMaxSides = 16;
 inline juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
 
 // Effekterna en form kan hugga med
-enum Fx { FxPop = 0, FxSkar, FxStutt, FxKrasch, FxKam, FxTyst, FxTejp, FxBak, FxFrys, FxCount };
+// Nya effekter ligger sist så att gamla projekt laddar rätt
+enum Fx { FxPop = 0, FxSkar, FxStutt, FxKrasch, FxKam, FxTyst, FxTejp, FxBak, FxFrys,
+          FxFlans, FxRing, FxDub, FxSkift, FxFormant, FxPisk, FxOmvand, FxCount };
 
 inline const juce::StringArray& fxNames()
 {
-    static const juce::StringArray n { "POP", u8 ("SKÄR"), "STUTT", "KRASCH", "KAM", "TYST", "TEJPSTOPP", u8 ("BAKLÄNGES"), "FRYS" };
+    static const juce::StringArray n { "POP", u8 ("SKÄR"), "STUTT", "KRASCH", "KAM", "TYST", "TEJPSTOPP", u8 ("BAKLÄNGES"), "FRYS",
+                                       u8 ("FLÄNS"), "RING", "DUB-KAST", "SKIFT", "FORMANT", "PISK", u8 ("OMVÄND SVANS") };
     return n;
 }
 
@@ -31,7 +34,14 @@ inline const juce::StringArray& fxHelp()
         u8 ("Tystar ljudet: hål i grooven"),
         u8 ("Bandet bromsar in. Ton = hur snabbt"),
         u8 ("Spelar senaste biten baklänges"),
-        u8 ("Fryser ett litet korn till en ton som står kvar")
+        u8 ("Fryser ett litet korn till en ton som står kvar"),
+        u8 ("Jetsvep: en kort fördröjning som glider. Ton = hur djupt"),
+        u8 ("Ringmodulator: metalliskt, robotaktigt. Ton = bärvågens tonhöjd"),
+        u8 ("Bara hugget kastas in i ett pingpong-eko. Ton = 1/8, 3/16, 1/4 eller 3/8"),
+        u8 ("Hugget hoppar i tonhöjd. Ton = -12, -7, -5, +5, +7 eller +12 halvtoner"),
+        u8 ("Ljudet pratar: formanter glider mellan vokaler. Ton = vilken vokal"),
+        u8 ("Ljudet piskas från ena sidan till den andra"),
+        u8 ("Det som nyss lät spelas baklänges genom ett rum och sväller upp. Ton = längd")
     };
     return n;
 }
