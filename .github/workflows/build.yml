@@ -43,7 +43,7 @@ jobs:
       - name: Ladda upp
         uses: actions/upload-artifact@v4
         with:
-        retention-days: 3
+          retention-days: 3
           name: FRAS-macOS
           path: dist/FRAS-macOS.zip
 
@@ -71,7 +71,7 @@ jobs:
       - name: Ladda upp
         uses: actions/upload-artifact@v4
         with:
-        retention-days: 3
+          retention-days: 3
           name: FRAS-Windows
           path: dist/FRAS-Windows.zip
 
@@ -105,7 +105,7 @@ jobs:
       - name: Ladda upp
         uses: actions/upload-artifact@v4
         with:
-        retention-days: 3
+          retention-days: 3
           name: FRAS-Linux
           path: dist/FRAS-Linux.zip
 

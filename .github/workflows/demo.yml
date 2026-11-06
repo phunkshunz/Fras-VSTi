@@ -41,7 +41,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-        retention-days: 3
+          retention-days: 3
           name: FRAS-DEMO-macOS
           path: dist/FRAS-DEMO-macOS.zip
 
@@ -68,7 +68,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-        retention-days: 3
+          retention-days: 3
           name: FRAS-DEMO-Windows
           path: dist/FRAS-DEMO-Windows.zip
 
@@ -99,7 +99,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-        retention-days: 3
+          retention-days: 3
           name: FRAS-DEMO-Linux
           path: dist/FRAS-DEMO-Linux.zip
 
