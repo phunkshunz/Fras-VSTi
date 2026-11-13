@@ -39,12 +39,11 @@ jobs:
           cd dist && ditto -c -k --keepParent FRAS-DEMO FRAS-DEMO-macOS.zip
           ls -la
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: FRAS-DEMO-macOS
-          path: dist/FRAS-DEMO-macOS.zip
-
+      - name: Ladda upp till releasen demo-senaste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload demo-senaste dist/FRAS-DEMO-macOS.zip --clobber -R ${{ github.repository }}
   windows:
     runs-on: windows-2022
     steps:
@@ -66,12 +65,11 @@ jobs:
           (Get-Content scripts/installera.bat) -replace 'FRAS\.vst3', 'FRAS-DEMO.vst3' -replace 'Klart! FRAS', 'Klart! FRAS-DEMO' | Set-Content dist/FRAS-DEMO/installera.bat
           Compress-Archive -Path dist/FRAS-DEMO -DestinationPath dist/FRAS-DEMO-Windows.zip
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: FRAS-DEMO-Windows
-          path: dist/FRAS-DEMO-Windows.zip
-
+      - name: Ladda upp till releasen demo-senaste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload demo-senaste dist/FRAS-DEMO-Windows.zip --clobber -R ${{ github.repository }}
   linux:
     runs-on: ubuntu-22.04
     steps:
@@ -97,12 +95,11 @@ jobs:
           chmod +x dist/FRAS-DEMO/installera-linux.sh
           cd dist && zip -r -y FRAS-DEMO-Linux.zip FRAS-DEMO
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: FRAS-DEMO-Linux
-          path: dist/FRAS-DEMO-Linux.zip
-
+      - name: Ladda upp till releasen demo-senaste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload demo-senaste dist/FRAS-DEMO-Linux.zip --clobber -R ${{ github.repository }}
   # Lägger zipparna på grenen demo-zips, så att de kan flyttas till hemsidan
   zips:
     needs: [macos, windows, linux]
