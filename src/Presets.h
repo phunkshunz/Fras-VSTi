@@ -18,11 +18,13 @@ struct Preset
     int loop; float dejavu; int fras; bool kspar; float pump;
     PX x[kLanes] {};
     int bas = 0, karaktar = 0, folj = 0;   // bas-skydd (0 av, 1 80, 2 120, 3 180 Hz), filterkaraktär, följ
+    // 1.0: stökighet, svans, långa hugg (0-3), mjuka kanter, omkast, omkast-stil, frasbygge
+    float stok = 0.5f, svans = 0.0f; int lang = 0; float smet = 0.0f, omkast = 0.0f; int omkstil = 0; float bygg = 0.0f;
 };
 
 inline const juce::StringArray& presetCats()
 {
-    static const juce::StringArray c { "FUNK", u8 ("STÖK"), u8 ("LINJÄRT"), "FABRIK", u8 ("DÉJÀ VU"), "KICKEN STYR", "DUB", u8 ("METALL & RÖST"), "PROFFS" };
+    static const juce::StringArray c { "FUNK", u8 ("STÖK"), u8 ("LINJÄRT"), "FABRIK", u8 ("DÉJÀ VU"), "KICKEN STYR", "DUB", u8 ("METALL & RÖST"), "PROFFS", "GROOVE" };
     return c;
 }
 
@@ -86,6 +88,31 @@ inline const std::vector<Preset>& presets()
         { "PROFFS", "Följer låten",    { { true, FxPop, 8, 0, 0, 0.9f, 0.65f, 0.4f, 0 }, { true, FxFormant, 5, 30, 0, 0.6f, 0.5f, 0.45f, 0 }, { true, FxTyst, 16, 0, 0, 0.4f, 0.5f, 0.2f, 0 }, off }, 1, 0.3f, 0.1f, 0.55f, false, 2, 0.0f, 0, false, 0.0f, { {}, { FxRing, 3 }, {}, {} }, 2, 1, 3 },
         { "PROFFS", "Fet funk",        { { true, FxPop, 5, 0, 0, 0.9f, 0.55f, 0.55f, 0 }, { true, FxSkar, 7, 25, 0, 0.6f, 0.4f, 0.35f, 0 }, { true, FxFlans, 3, 0, 0, 0.5f, 0.5f, 0.6f, 0 }, off }, 1, 0.45f, 0.0f, 0.55f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 2 },
         { "PROFFS", "Arg maskin",      { { true, FxPop, 7, 0, 0.3f, 0.9f, 0.7f, 0.35f, 0 }, { true, FxKrasch, 5, 0, -0.3f, 0.6f, 0.6f, 0.35f, 0 }, { true, FxSkift, 3, 60, 0, 0.6f, 0.0f, 0.4f, 1 }, off }, 1, 0.2f, 0.3f, 0.7f, false, 2, 0.6f, 0, true, 0.3f, { { FxRing, 3 }, {}, {}, {} }, 2, 2, 2 },
+        // ---------- GROOVE (1.0): längre hugg som hinner låta, svansar, omkast och fraser som bygger upp
+        { "GROOVE", "Lugnt svep",      { { true, FxSvep, 4, 0, 0, 0.75f, 0.2f, 0.8f, 0 }, { true, FxTyst, 8, 22, 0, 0.35f, 0.5f, 0.25f, 0 }, off, off }, 1, 0.35f, 0.0f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0,
+                                         0.25f, 0.45f, 1, 0.5f, 0.0f, 0, 0.0f },
+        { "GROOVE", "Öppnar upp",      { { true, FxSvep, 2, 0, 0, 0.8f, 0.85f, 0.9f, 0 }, { true, FxPop, 5, 0, 0, 0.7f, 0.6f, 0.45f, 0 }, off, off }, 2, 0.3f, 0.0f, 0.5f, false, 2, 0.0f, 3, false, 0.0f, {}, 2, 1, 0,
+                                         0.35f, 0.35f, 2, 0.4f, 0.0f, 0, 0.7f },
+        { "GROOVE", "Stigande kvint",  { { true, FxStig, 2, 0, 0, 0.75f, 0.8f, 0.85f, 0 }, { true, FxStutt, 6, 30, 0, 0.6f, 0.25f, 0.4f, 0 }, off, off }, 1, 0.3f, 0.1f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 0, 0,
+                                         0.3f, 0.5f, 1, 0.3f, 0.0f, 0, 0.0f },
+        { "GROOVE", "Fallande oktav",  { { true, FxStig, 1, 270, 0, 0.8f, 0.0f, 0.9f, 0 }, { true, FxDub, 4, 45, 0, 0.6f, 0.4f, 0.25f, 3 }, off, off }, 1, 0.25f, 0.0f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0,
+                                         0.4f, 0.6f, 2, 0.5f, 0.0f, 0, 0.0f },
+        { "GROOVE", "Fasvågor",        { { true, FxFas, 3, 0, 0, 0.8f, 0.3f, 0.9f, 0 }, { true, FxPop, 5, 0, 0, 0.75f, 0.6f, 0.45f, 0 }, off, off }, 1, 0.4f, 0.0f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0,
+                                         0.3f, 0.3f, 2, 0.6f, 0.0f, 0, 0.0f },
+        { "GROOVE", "Remixad loop",    { { true, FxPop, 5, 0, 0, 0.7f, 0.6f, 0.45f, 0 }, off, off, off }, 1, 0.3f, 0.0f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0,
+                                         0.5f, 0.25f, 0, 0.3f, 0.45f, 0, 0.0f },
+        { "GROOVE", "Ekot svarar",     { { true, FxTyst, 8, 22, 0, 0.4f, 0.5f, 0.25f, 0 }, { true, FxSvep, 3, 0, 0, 0.6f, 0.3f, 0.7f, 0 }, off, off }, 1, 0.35f, 0.0f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0,
+                                         0.4f, 0.5f, 1, 0.4f, 0.5f, 1, 0.0f },
+        { "GROOVE", "Hoppar i slaget", { { true, FxStutt, 4, 0, 0, 0.7f, 0.25f, 0.5f, 0 }, { true, FxPop, 7, 0, 0, 0.6f, 0.65f, 0.4f, 0 }, off, off }, 1, 0.4f, 0.1f, 0.5f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0,
+                                         0.5f, 0.2f, 0, 0.2f, 0.6f, 2, 0.0f },
+        { "GROOVE", "Bygger fyra takter", { { true, FxPop, 5, 0, 0, 0.85f, 0.6f, 0.45f, 0 }, { true, FxStutt, 7, 0, 0, 0.75f, 0.25f, 0.4f, 0 }, { true, FxFas, 3, 0, 0, 0.6f, 0.5f, 0.7f, 0 }, off }, 1, 0.3f, 0.3f, 0.55f, false, 2, 0.0f, 2, false, 0.0f, {}, 2, 1, 0,
+                                         0.6f, 0.35f, 0, 0.3f, 0.25f, 3, 1.0f },
+        { "GROOVE", "Slumpad svans",   { { true, FxDub, 4, 0, 0, 0.7f, 0.5f, 0.3f, 0 }, { true, FxSvep, 5, 30, 0, 0.6f, 0.8f, 0.5f, 0 }, { true, FxKam, 3, 0, 0, 0.5f, 0.45f, 0.4f, 0 }, off }, 1, 0.3f, 0.2f, 0.55f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 1,
+                                         0.65f, 0.6f, 0, 0.35f, 0.5f, 3, 0.0f },
+        { "GROOVE", "Långsam dröm",    { { true, FxSvep, 1, 0, 0, 0.7f, 0.15f, 1.0f, 0 }, { true, FxFas, 2, 180, 0, 0.6f, 0.2f, 1.0f, 0 }, off, off }, 2, 0.2f, 0.0f, 0.45f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 0,
+                                         0.1f, 0.7f, 3, 0.8f, 0.0f, 0, 0.0f },
+        { "GROOVE", "Stök med vett",   { { true, FxPop, 7, 0, 0.2f, 0.8f, 0.65f, 0.5f, 0 }, { true, FxStig, 4, 45, 0, 0.6f, 0.65f, 0.6f, 0 }, { true, FxSvep, 5, 0, 0, 0.6f, 0.2f, 0.6f, 0 }, off }, 1, 0.35f, 0.25f, 0.55f, false, 2, 0.0f, 0, false, 0.0f, {}, 2, 1, 1,
+                                         0.7f, 0.4f, 1, 0.4f, 0.3f, 2, 0.5f },
     };
     return p;
 }

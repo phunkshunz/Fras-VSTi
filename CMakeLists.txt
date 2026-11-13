@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(FRAS VERSION 0.6.0)
+project(FRAS VERSION 1.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -97,4 +97,14 @@ if(FRAS_SNAPSHOT)
     target_compile_definitions(FrasSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_MODAL_LOOPS_PERMITTED=1
         JucePlugin_Name="FRAS" FRAS_TEST_UNLOCKED=1 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0)
     target_link_libraries(FrasSnapshot PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+endif()
+
+# Ljudmotor-test: cmake -B build -DFRAS_TESTS=ON
+option(FRAS_TESTS "Bygg ljudmotor-testet" OFF)
+if(FRAS_TESTS)
+    juce_add_console_app(FrasEngineTest PRODUCT_NAME "FrasEngineTest")
+    target_include_directories(FrasEngineTest PRIVATE src)
+    target_sources(FrasEngineTest PRIVATE tests/engine_test.cpp)
+    target_compile_definitions(FrasEngineTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0)
+    target_link_libraries(FrasEngineTest PRIVATE juce::juce_audio_processors PUBLIC juce::juce_recommended_config_flags)
 endif()

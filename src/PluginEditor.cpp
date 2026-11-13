@@ -544,6 +544,34 @@ public:
         pump.slider.setTooltip (sprak::trU ("Kicken trycker undan effekten och går igenom torr"));
         for (auto* k : { &mix, &ut, &svang, &kaos, &makro, &dejavu, &pump }) addAndMakeVisible (*k);
 
+        // 1.0: STÖK-panelen — stöka roligare, inte bara glitchigt
+        {
+            struct K { Knob* k; const char* id; const char* name; juce::Colour c; const char* tip; };
+            const K ks[] = {
+                { &stok, "stok", "STÖK", sodium, "Under mitten: färre och längre hugg som hinner låta. Över mitten: mer kaos och kortare hugg" },
+                { &svans, "svans", "SVANS", cold, "Effekterna klingar ut i ett mörkt eko efter hugget, i stället för att klippas av" },
+                { &smet, "smet", "MJUK", concrete, "Mjukare kanter: huggen tonar in och ut i stället för att klippa" },
+                { &omkast, "omkast", "OMKAST", violet, "Byter ut sextondelar mot andra ur takten, i takt. Som en remix av loopen" },
+                { &frasbygge, "frasbygge", "BYGG", yellow, "Frasbygge: lugnt i början av frasen, mer och mer stök fram till slutet" },
+            };
+            for (const auto& k : ks)
+            {
+                k.k->sida = true;
+                k.k->attach (proc.apvts, k.id, sprak::trU (k.name));
+                k.k->setAccent (k.c);
+                k.k->slider.setTooltip (sprak::trU (k.tip));
+                addAndMakeVisible (*k.k);
+            }
+            langBox.addItemList (langNames(), 1);
+            langBox.setTooltip (sprak::trU ("Långa hugg: huggen blir 2, 4 eller 8 gånger längre och får klinga klart"));
+            valAtt.push_back (std::make_unique<ComboAtt> (proc.apvts, "lang", langBox));
+            omkBox.addItemList (omkastNames(), 1);
+            omkBox.setColour (juce::ComboBox::arrowColourId, violet);
+            omkBox.setTooltip (sprak::trU ("Omkast: BYT = grannar byter plats, EKO = en sextondel upprepas, HOPP = inom samma slag, SLUMP = var som helst"));
+            valAtt.push_back (std::make_unique<ComboAtt> (proc.apvts, "omkstil", omkBox));
+            addAndMakeVisible (langBox); addAndMakeVisible (omkBox);
+        }
+
         loop.addItemList (loopNames(), 1);
         loopAtt = std::make_unique<ComboAtt> (proc.apvts, "loop", loop);
         loop.setTooltip (sprak::trU ("Hur många varv DÉJÀ VU-loopen är"));
@@ -656,6 +684,10 @@ public:
         g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
         g.drawText (sprak::tr ("SCENER"), sceneArea.reduced (12, 0), juce::Justification::centredLeft);
         drawPanel (g, stripArea, "");
+        drawPanel (g, stokArea, "");
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
+        g.drawText (sprak::trU ("STÖK"), stokArea.reduced (12, 8).removeFromTop (24), juce::Justification::centredLeft);
         drawPanel (g, globalArea, "");
     }
 
@@ -696,7 +728,19 @@ public:
         }
         left.removeFromTop (8);
         stripArea = left.removeFromBottom (122);
-        left.removeFromBottom (10);
+        left.removeFromBottom (8);
+        stokArea = left.removeFromBottom (92);
+        left.removeFromBottom (8);
+        {
+            auto sa = stokArea.reduced (12, 8);
+            auto top = sa.removeFromTop (24);
+            top.removeFromLeft (52);
+            const int cw = (top.getWidth() - 8) / 2;
+            langBox.setBounds (top.removeFromLeft (cw)); top.removeFromLeft (8); omkBox.setBounds (top);
+            sa.removeFromTop (4);
+            const int kw = sa.getWidth() / 5;
+            for (auto* k : { &stok, &svans, &smet, &omkast, &frasbygge }) k->setBounds (sa.removeFromLeft (kw));
+        }
         wheelArea = left;
         wheel.setBounds (wheelArea.reduced (6));
         strip.setBounds (stripArea.reduced (12, 10));
@@ -857,6 +901,8 @@ private:
     juce::TextButton prev, next, linjar;
     DiceButton allt { sprak::trU ("Slumpa ett helt nytt läge"), "ALLT" };
     Knob mix, ut, svang, kaos, makro, dejavu, pump;
+    Knob stok, svans, smet, omkast, frasbygge;
+    juce::ComboBox langBox, omkBox;
     juce::ComboBox loop, fras;
     juce::ComboBox basBox, karBox, tonBox, foljBox, glidBox;
     juce::TextButton midiUt;
@@ -869,7 +915,7 @@ private:
     juce::TextButton spara;
     juce::TextButton buyBtn;
     std::vector<juce::Component*> demoLocked;
-    juce::Rectangle<int> sceneArea;
+    juce::Rectangle<int> sceneArea, stokArea;
     std::unique_ptr<AboutOverlay> about;
     juce::TooltipWindow tips { this, 600 };
     juce::Rectangle<int> wheelArea, stripArea, globalArea, logoArea;

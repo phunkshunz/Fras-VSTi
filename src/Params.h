@@ -14,12 +14,15 @@ inline juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
 // Effekterna en form kan hugga med
 // Nya effekter ligger sist så att gamla projekt laddar rätt
 enum Fx { FxPop = 0, FxSkar, FxStutt, FxKrasch, FxKam, FxTyst, FxTejp, FxBak, FxFrys,
-          FxFlans, FxRing, FxDub, FxSkift, FxFormant, FxPisk, FxOmvand, FxCount };
+          FxFlans, FxRing, FxDub, FxSkift, FxFormant, FxPisk, FxOmvand,
+          FxSvep, FxStig, FxFas,   // FRÄS 1.0: effekter som rör sig under hugget
+          FxCount };
 
 inline const juce::StringArray& fxNames()
 {
     static const juce::StringArray n { "POP", u8 ("SKÄR"), "STUTT", "KRASCH", "KAM", "TYST", "TEJPSTOPP", u8 ("BAKLÄNGES"), "FRYS",
-                                       u8 ("FLÄNS"), "RING", "DUB-KAST", "SKIFT", "FORMANT", "PISK", u8 ("OMVÄND SVANS") };
+                                       u8 ("FLÄNS"), "RING", "DUB-KAST", "SKIFT", "FORMANT", "PISK", u8 ("OMVÄND SVANS"),
+                                       "SVEP", "STIG", "FAS" };
     return n;
 }
 
@@ -41,7 +44,10 @@ inline const juce::StringArray& fxHelp()
         u8 ("Hugget hoppar i tonhöjd. Ton = -12, -7, -5, +5, +7 eller +12 halvtoner"),
         u8 ("Ljudet pratar: formanter glider mellan vokaler. Ton = vilken vokal"),
         u8 ("Ljudet piskas från ena sidan till den andra"),
-        u8 ("Det som nyss lät spelas baklänges genom ett rum och sväller upp. Ton = längd")
+        u8 ("Det som nyss lät spelas baklänges genom ett rum och sväller upp. Ton = längd"),
+        u8 ("Filtersvep över hela hugget. Ton under mitten = stänger, över mitten = öppnar"),
+        u8 ("Tonhöjden glider under hugget till ett intervall. Ton = -12, -7, -5, +5, +7 eller +12"),
+        u8 ("Phaser som sveper under hugget. Ton = hur många svep")
     };
     return n;
 }
@@ -124,6 +130,18 @@ inline const juce::StringArray& glidNames()
 }
 inline double glidBeats (int i) { static const double v[] = { 0.0, 4.0, 8.0, 16.0 }; return v[juce::jlimit (0, 3, i)]; }
 
+inline const juce::StringArray& langNames()
+{
+    static const juce::StringArray n { u8 ("HUGG: VANLIGA"), u8 ("HUGG: x2"), u8 ("HUGG: x4"), u8 ("HUGG: x8") };
+    return n;
+}
+inline float langMul (int i) { static const float v[] = { 1.0f, 2.0f, 4.0f, 8.0f }; return v[juce::jlimit (0, 3, i)]; }
+inline const juce::StringArray& omkastNames()
+{
+    static const juce::StringArray n { "OMKAST: BYT", "OMKAST: EKO", "OMKAST: HOPP", "OMKAST: SLUMP" };
+    return n;
+}
+
 inline juce::String lid (int lane, const char* name) { return "l" + juce::String (lane + 1) + "_" + name; }
 
 inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
@@ -180,6 +198,16 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "folj", 1 }, "Folj", foljNames(), 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "glid", 1 }, "Scenglid", glidNames(), 0));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "midiut", 1 }, "MIDI ut", false));
+    // ---- 1.0: stöka roligare
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "stok", 1 }, u8 ("Stökighet"), NormalisableRange<float> (0.0f, 1.0f), 0.5f,
+               AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) {
+                   return v < 0.48f ? u8 ("LUGN ") + String (roundToInt ((0.5f - v) * 200.0f)) : (v > 0.52f ? u8 ("STÖK ") + String (roundToInt ((v - 0.5f) * 200.0f)) : String ("MITT")); })));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "svans", 1 }, "Svans", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "lang", 1 }, u8 ("Långa hugg"), langNames(), 0));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "smet", 1 }, "Mjuka kanter", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "omkast", 1 }, "Omkast", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "omkstil", 1 }, "Omkast stil", omkastNames(), 0));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "frasbygge", 1 }, "Frasbygge", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
     return l;
 }
 } // namespace fr

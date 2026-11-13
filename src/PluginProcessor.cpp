@@ -97,6 +97,13 @@ Patch FrasProcessor::readPatch() const
     p.tonart = (int) pv (apvts, "tonart") - 1;
     p.folj = foljAmt ((int) pv (apvts, "folj"));
     p.midiUt = ! isDemo && pv (apvts, "midiut") > 0.5f;
+    p.stok = pv (apvts, "stok");
+    p.svans = pv (apvts, "svans");
+    p.langMul = langMul ((int) pv (apvts, "lang"));
+    p.smet = pv (apvts, "smet");
+    p.omkast = pv (apvts, "omkast");
+    p.omkastStil = juce::jlimit (0, 3, (int) pv (apvts, "omkstil"));
+    p.frasbygge = pv (apvts, "frasbygge");
     return p;
 }
 
@@ -198,6 +205,13 @@ void FrasProcessor::applyPreset (int index)
     setParam ("frasfyll", (float) pr.fras);
     setParam ("kspar", pr.kspar ? 1.0f : 0.0f);
     setParam ("pump", pr.pump);
+    setParam ("stok", pr.stok);
+    setParam ("svans", pr.svans);
+    setParam ("lang", (float) pr.lang);
+    setParam ("smet", pr.smet);
+    setParam ("omkast", pr.omkast);
+    setParam ("omkstil", (float) pr.omkstil);
+    setParam ("frasbygge", pr.bygg);
     currentPreset.store (index);
    #if FRAS_DEMO
     captureDemoLocks();
@@ -256,6 +270,14 @@ void FrasProcessor::randomiseAll()
     setParam ("dejavu", r.nextFloat() < 0.3f ? 0.0f : 0.5f + 0.5f * r.nextFloat());
     setParam ("frasfyll", r.nextFloat() < 0.5f ? 0.0f : (float) (2 + r.nextInt (2)));
     setParam (lid (0, "cond"), 0.0f); // form 1 hugger alltid, så finns det en grund
+    // 1.0: ibland längre hugg, svans och omkast
+    setParam ("stok", 0.25f + 0.5f * r.nextFloat());
+    setParam ("svans", r.nextFloat() < 0.5f ? 0.0f : 0.2f + 0.4f * r.nextFloat());
+    setParam ("lang", r.nextFloat() < 0.6f ? 0.0f : (float) (1 + r.nextInt (2)));
+    setParam ("smet", 0.5f * r.nextFloat());
+    setParam ("omkast", r.nextFloat() < 0.6f ? 0.0f : 0.2f + 0.4f * r.nextFloat());
+    setParam ("omkstil", (float) r.nextInt (4));
+    setParam ("frasbygge", r.nextFloat() < 0.7f ? 0.0f : 0.5f + 0.5f * r.nextFloat());
     currentPreset.store (-1);
 }
 

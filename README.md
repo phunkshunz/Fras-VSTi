@@ -87,6 +87,19 @@ Gesterna gäller så länge tangenten hålls. Släpp den, så är FRÄS tillbaka
 - **MAKRO:** en stor ratt för allt. Längst ner lugnt, uppåt mer djup och resonans, över 60 % kommer kaoset in.
 - **ALLT:** slumpar ett helt nytt läge. **Mix** och **Ut** uppe till höger.
 
+### Nytt i 1.0: STÖK-panelen
+
+FRÄS ska kunna stöka runt roligt, inte bara låta glitchigt. Allt nytt står i viloläge från början, så gamla låtar låter exakt som förut.
+
+- **STÖK** – under mitten: färre och längre hugg som hinner låta. Över mitten: mer kaos och kortare hugg.
+- **SVANS** – effekterna klingar ut i ett mörkt eko efter hugget i stället för att klippas av.
+- **HUGG: x2 / x4 / x8** – långa hugg som får klinga klart.
+- **MJUK** – mjukare kanter, huggen tonar in och ut.
+- **OMKAST** – byter sextondelar mot andra ur takten, i takt: BYT, EKO, HOPP eller SLUMP.
+- **BYGG** – frasbygge: lugnt i början av frasen, mer stök mot slutet.
+- Tre nya effekter som rör sig under hugget: **SVEP** (filtersvep), **STIG** (tonhöjden glider till ett intervall), **FAS** (phaser).
+- 12 nya lägen i **GROOVE**.
+
 ### Nytt i 0.5
 
 **Sju nya effekter:** FLÄNS (jetsvep), RING (ringmodulator), DUB-KAST (bara hugget kastas in i ett pingpong-eko), SKIFT (hugget hoppar i tonhöjd), FORMANT (ljudet pratar a-e-o), PISK (ljudet piskas från sida till sida) och OMVÄND SVANS (det som nyss lät spelas baklänges genom ett rum och sväller upp).

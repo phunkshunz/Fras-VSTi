@@ -40,6 +40,14 @@ struct Patch
     int tonart = -1;          // KAM och RING i tonart (0 = C ... 11 = B), -1 = fri
     float folj = 0.0f;        // FÖLJ: huggen följer ljudets egna slag
     bool midiUt = false;      // huggen ut som MIDI-noter
+    // ---- FRÄS 1.0 (alla i viloläge = exakt som 0.6)
+    float stok = 0.5f;        // STÖKIGHET: 0 = lugnt (få, långa hugg), 0,5 = som förut, 1 = fullt stök
+    float svans = 0.0f;       // SVANS: effekterna klingar ut i ett eko efter hugget
+    float langMul = 1.0f;     // LÅNGA HUGG: x1, x2, x4, x8
+    float smet = 0.0f;        // MJUKA KANTER: längre toning in och ut
+    float omkast = 0.0f;      // OMKAST: hur ofta en sextondel byts mot en annan ur takten
+    int omkastStil = 0;       // 0 BYT, 1 EKO, 2 HOPP, 3 SLUMP
+    float frasbygge = 0.0f;   // FRASBYGGE: lugnt i början av frasen, mer stök mot slutet
 };
 
 // Utgående MIDI: varje hugg blir en not (C2 = form 1 ... D#2 = form 4) på kanal 1
@@ -74,7 +82,8 @@ inline geo::Global makeGlobal (const Patch& p, bool fill)
 {
     geo::Global g;
     g.svang = p.svang;
-    g.kaos = juce::jlimit (0.0f, 1.0f, p.kaos + juce::jmax (0.0f, p.makro - 0.6f) * 1.5f + (fill ? 0.35f : 0.0f));
+    g.kaos = juce::jlimit (0.0f, 1.0f, p.kaos + juce::jmax (0.0f, p.makro - 0.6f) * 1.5f + (fill ? 0.35f : 0.0f)
+                                        + juce::jmax (0.0f, p.stok - 0.5f) * 0.9f);   // STÖKIGHET över mitten: mer kaos
     g.loopLen = p.loopLen;
     g.dejavu = p.dejavu;
     return g;
@@ -170,6 +179,11 @@ public:
         for (auto& ch : ring) ch.assign ((size_t) ringLen, 0.0f);
         for (auto& ch : outRing) ch.assign ((size_t) ringLen, 0.0f);
         combLen = (int) (sr * 0.06) + 8;
+        tailLen = (int) (sr * 2.5) + 8;
+        for (auto& ch : tail) ch.assign ((size_t) tailLen, 0.0f);
+        { static const int tl[4] { 347, 491, 389, 563 }; for (int a = 0; a < 4; ++a) tailAp[(size_t) a].assign ((size_t) juce::jmax (8, (int) (tl[a] * sr / 44100.0)), 0.0f); }
+        tailLpA = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 3500.0f / (float) sr);
+        tailHpA = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 220.0f / (float) sr);
         echoLen = (int) (sr * 2.0) + 8;
         static const int apBase[4] { 225, 556, 441, 341 };
         for (auto& l : lanes)
@@ -217,6 +231,12 @@ public:
         curBasHz = -1.0f; basOn = 0.0f; basSwitch = 1.0f; basTarget = 0.0f;
         liveKey = -1;
         nOffs = 0; midiOutN = 0;
+        for (auto& ch : tail) std::fill (ch.begin(), ch.end(), 0.0f);
+        for (auto& ch : tailAp) std::fill (ch.begin(), ch.end(), 0.0f);
+        tailPos = 0; tailEnergy = 0.0f; tailLp[0] = tailLp[1] = tailHp[0] = tailHp[1] = 0.0f;
+        for (auto& q : tailApPos) q = 0;
+        omkK = INT64_MIN; omkDelay = omkPrev = 0.0; omkFade = 1.0f; omkActive = false;
+        atkNow = 1.0f / (float) (0.0012 * sr);
     }
 
     // ppq = position i kvartsnoter. Kallas med block av godtycklig storlek.
@@ -252,8 +272,29 @@ public:
 
         // MAKRO: från lugnt till fullt fräs-kaos
         const float depthScale = 0.25f + 1.25f * p.makro;
-        const geo::Global gl = makeGlobal (p, fill);
+        geo::Global gl = makeGlobal (p, fill);
+        if (p.frasbygge > 0.001f)
+        {
+            const int bars = p.frasTakter > 0 ? p.frasTakter : 8;
+            const double prog = std::fmod (juce::jmax (0.0, ppqStart) / 4.0, (double) bars) / (double) bars;
+            gl.kaos = juce::jlimit (0.0f, 1.0f, gl.kaos + p.frasbygge * 0.35f * (float) (prog * prog));
+        }
         const float resBoost = juce::jmax (0.0f, p.makro - 0.5f) * 2.0f;
+        // ---- FRÄS 1.0: STÖKIGHET, LÅNGA HUGG, MJUKA KANTER och FRASBYGGE
+        {
+            const float lugn = juce::jmax (0.0f, 0.5f - p.stok) * 2.0f, stokig = juce::jmax (0.0f, p.stok - 0.5f) * 2.0f;
+            lenMul = p.langMul * (1.0f + 3.0f * lugn) * (1.0f - 0.55f * stokig);
+            thinP = lugn * 0.7f;
+            smetNow = juce::jlimit (0.0f, 1.0f, p.smet);
+            atkNow = 1.0f / (float) ((0.0012 + 0.015 * smetNow) * sr);
+            fasBygge = 1.0f;
+            if (p.frasbygge > 0.001f)
+            {
+                const int bars = p.frasTakter > 0 ? p.frasTakter : 8;
+                const double prog = std::fmod (juce::jmax (0.0, ppqStart) / 4.0, (double) bars) / (double) bars;
+                fasBygge = 1.0f - p.frasbygge * 0.85f * (float) (1.0 - prog);
+            }
+        }
 
         // Hoppade transporten (loop, scrub)? Då hugger vi inte på hela sträckan.
         const bool jumped = ! haveLast || std::abs (cyc0 - lastCyc) > 0.02 || cyc1 < cyc0;
@@ -279,6 +320,8 @@ public:
                 const double t = geo::hitPos (li, g, lp.shape, gl);
                 if (t >= u0 && t < u1 && ! geo::skipped (li, g, lp.shape, gl) && geo::condPass (lp.cond, g, lp.shape, fill))
                 {
+                    // STÖKIGHET under mitten: färre hugg (hörn 1 blir alltid kvar), så de som blir kvar får plats att låta
+                    if (thinP > 0.0f && geo::mod (g, (int64_t) N) != 0 && geo::rnd (li, g, 0x5707u) < thinP) continue;
                     const int off = juce::jlimit (0, n - 1, (int) ((t - u0) / (u1 - u0) * n));
                     hits[nHits++] = { li, off, g, geo::velocity (li, g, lp.shape, gl), N };
                 }
@@ -307,7 +350,7 @@ public:
         for (int li = 0; li < kLanes; ++li)
         {
             const auto& lp = p.lane[(size_t) li];
-            amtEff[li] = juce::jlimit (0.0f, 1.0f, lp.amt * depthScale);
+            amtEff[li] = juce::jlimit (0.0f, 1.0f, lp.amt * depthScale * fasBygge);
             const float t = lp.tone;
             switch (lp.fx)
             {
@@ -420,6 +463,48 @@ public:
                 kickEnv *= kickRel;
             }
 
+            // ---- OMKAST: en sextondel byts mot en annan ur takten, i takt (som en remix av loopen)
+            if (p.omkast > 0.001f || omkActive)
+            {
+                const double six = samplesPerBeat * 0.25;
+                const int64_t k = (int64_t) std::floor (ppq * 4.0);
+                if (k != omkK)
+                {
+                    omkK = k;
+                    const int kin = (int) geo::mod (k, 16);
+                    const int64_t bar = (int64_t) std::floor (ppq / 4.0);
+                    int src = kin;
+                    if (p.omkast > 0.001f && geo::rnd (11, bar * 16 + kin, 0x0A11u) < p.omkast)
+                    {
+                        const float r = geo::rnd (12, bar * 16 + kin, 0x0A12u);
+                        switch (p.omkastStil)
+                        {
+                            case 0:  src = kin ^ 1; break;                                    // BYT: grannar byter plats
+                            case 1:  src = juce::jmax (0, kin - 1 - (int) (r * 2.0f)); break;  // EKO: en tidigare sextondel igen
+                            case 2:  src = (kin / 4) * 4 + (int) (r * 3.999f); break;          // HOPP: inom samma taktslag
+                            default: src = (int) (r * 15.999f); break;                         // SLUMP: var som helst i takten
+                        }
+                    }
+                    double d = 0.0;
+                    if (src < kin) d = (kin - src) * six;                       // redan spelat i denna takt
+                    else if (src > kin) d = 16.0 * six - (src - kin) * six;     // från förra takten
+                    if (d > ringLen - 64) d = 0.0;
+                    if (std::abs (d - omkDelay) > 0.5)
+                    {
+                        omkPrev = omkDelay; omkDelay = d; omkFade = 0.0f;
+                    }
+                }
+                const float fadeStep = 1.0f / (float) ((0.003 + 0.012 * smetNow) * sr);
+                omkFade = juce::jmin (1.0f, omkFade + fadeStep);
+                auto readD = [&] (int c, double d, float live) { return d < 0.5 ? live : readRingBack (c, (float) d); };
+                const float g = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::pi * omkFade);
+                const float nl = readD (0, omkDelay, hiL) * g + readD (0, omkPrev, hiL) * (1.0f - g);
+                const float nr = readD (1, omkDelay, hiR) * g + readD (1, omkPrev, hiR) * (1.0f - g);
+                omkActive = omkDelay > 0.5 || omkFade < 1.0f;
+                omkL = nl; omkR = nr;
+            }
+            else { omkL = hiL; omkR = hiR; }
+
             // ---- starta hugg som faller på detta sample
             while (hi < nHits && hits[hi].offset == i)
             {
@@ -477,12 +562,15 @@ public:
             ring[0][(size_t) writePos] = hiL;
             ring[1][(size_t) writePos] = hiR;
 
-            float x[2] = { hiL, hiR };
+            float x[2] = { omkL, omkR };
+            float activity = 0.0f;   // SVANS: hur mycket som huggs just nu
             for (int li = 0; li < kLanes; ++li)
             {
                 auto& ls = lanes[(size_t) li];
                 const auto& lp = p.lane[(size_t) li];
-                const float e = ls.tick (atk);
+                if (ls.duckOn && ls.env < 0.02f) trigger (li, lp, ls.duckVel, ls.duckFx, i, p, true);
+                const float e = ls.tick (atkNow);
+                if (! ls.idle) { ++ls.sweepT; activity = juce::jmax (activity, e * amtEff[li] * ls.vel); }
                 const int fxNow = ls.curFx;
                 // DUB-KAST: ekot fortsätter klinga när hugget är slut, även om formen byter effekt
                 if (ls.dubLive || (! ls.idle && fxNow == FxDub))
@@ -713,11 +801,111 @@ public:
                         if (++ls.playPos >= Ls) ls.playPos = 0;
                         break;
                     }
+                    case FxSvep:
+                    {
+                        // filtersvep över hela hugget: Ton under mitten = stänger (mörkare), över = öppnar (ljusare)
+                        const float prog = juce::jlimit (0.0f, 1.0f, (float) ls.sweepT / (float) juce::jmax (1, ls.sweepLen));
+                        const bool up = lp.tone >= 0.5f;
+                        const float range = 0.5f + std::abs (lp.tone - 0.5f) * 1.0f;   // längre från mitten = större svep
+                        const float lo = std::log (180.0f), hiF = std::log (juce::jmin (14000.0f, 0.42f * (float) sr));
+                        const float t = std::pow (prog, 0.7f) * range;
+                        const float lf = up ? lo + (hiF - lo) * t : hiF - (hiF - lo) * t;
+                        const float g = std::tan (juce::MathConstants<float>::pi * std::exp (lf) / (float) sr);
+                        const float k = 1.0f / (0.7f + 2.5f * amtEff[li] + 2.0f * resBoost);
+                        const float wet = juce::jmin (1.0f, w * 2.0f);
+                        for (int c = 0; c < 2; ++c)
+                        {
+                            float hp;
+                            const float y = ls.svf[(size_t) c].runNl (x[c], g, k, hp, p.karaktar) / (1.0f + 0.08f / k);
+                            x[c] += (y - x[c]) * wet;
+                        }
+                        break;
+                    }
+                    case FxStig:
+                    {
+                        // tonhöjden glider under hugget till ett intervall i tonarten: Ton = -12, -7, -5, +5, +7 eller +12
+                        static const float semis[6] { -12.0f, -7.0f, -5.0f, 5.0f, 7.0f, 12.0f };
+                        const float target = semis[juce::jlimit (0, 5, (int) (lp.tone * 5.999f))];
+                        const float prog = juce::jlimit (0.0f, 1.0f, (float) ls.sweepT / (float) juce::jmax (1, ls.sweepLen));
+                        const float ratio = std::pow (2.0f, target * prog * prog / 12.0f);
+                        const float W = 0.045f * (float) sr;
+                        ls.shPh += (1.0 - ratio) / W;
+                        ls.shPh -= std::floor (ls.shPh);
+                        const float pa = (float) ls.shPh, pb = pa + 0.5f >= 1.0f ? pa - 0.5f : pa + 0.5f;
+                        const float sA = std::sin (juce::MathConstants<float>::pi * pa), gA = sA * sA, gB = 1.0f - gA;
+                        for (int c = 0; c < 2; ++c)
+                        {
+                            const float y = readRingBack (c, 2.0f + pa * W) * gA + readRingBack (c, 2.0f + pb * W) * gB;
+                            x[c] += (y - x[c]) * w;
+                        }
+                        break;
+                    }
+                    case FxFas:
+                    {
+                        // phaser som sveper under hugget. Ton = hur många svep
+                        const float prog = juce::jlimit (0.0f, 1.0f, (float) ls.sweepT / (float) juce::jmax (1, ls.sweepLen));
+                        const float sweeps = 0.5f + lp.tone * 3.5f;
+                        const float m = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * prog * sweeps);
+                        const float fc = 180.0f * std::pow (2.0f, m * 5.5f);
+                        const float tt = std::tan (juce::MathConstants<float>::pi * juce::jmin (fc, 0.42f * (float) sr) / (float) sr);
+                        const float a = (tt - 1.0f) / (tt + 1.0f);
+                        const float fb = 0.25f + 0.55f * amtEff[li];
+                        for (int c = 0; c < 2; ++c)
+                        {
+                            float u = x[c] + ls.phFb[c] * fb;
+                            for (int st = 0; st < 6; ++st)
+                            {
+                                const float y = a * u + ls.phz[(size_t) c][(size_t) st];
+                                ls.phz[(size_t) c][(size_t) st] = u - a * y;
+                                u = y;
+                            }
+                            ls.phFb[c] = std::tanh (u);
+                            const float out = 0.5f * (x[c] + u);
+                            x[c] += (out * 1.1f - x[c]) * juce::jmin (1.0f, w * 1.5f);
+                        }
+                        break;
+                    }
                     case FxTyst:
                     default:
                         x[0] *= 1.0f - w; x[1] *= 1.0f - w;
                         break;
                 }
+            }
+
+            // ---- SVANS: det som huggs matas in i ett mörkt pingpong-eko med lite rum, som klingar ut efteråt
+            if (p.svans > 0.001f || tailEnergy > 1.0e-6f)
+            {
+                const float sv = juce::jlimit (0.0f, 1.0f, p.svans);
+                const int D = juce::jlimit (64, tailLen - 4, (int) (0.75 * samplesPerBeat));   // punkterad åttondel
+                int r = tailPos - D; if (r < 0) r += tailLen;
+                const float dl = tail[0][(size_t) r], dr = tail[1][(size_t) r];
+                const float fb = 0.3f + 0.45f * sv;
+                const float inL = x[0] * activity * sv, inR = x[1] * activity * sv;
+                auto tone = [&] (float v, int c)
+                {
+                    tailLp[c] += (v - tailLp[c]) * tailLpA;
+                    tailHp[c] += (tailLp[c] - tailHp[c]) * tailHpA;
+                    return std::tanh ((tailLp[c] - tailHp[c]) * 1.1f) / 1.1f;
+                };
+                tail[0][(size_t) tailPos] = inL + fb * tone (dr, 0);
+                tail[1][(size_t) tailPos] = inR + fb * tone (dl, 1);
+                if (++tailPos >= tailLen) tailPos = 0;
+                // lite diffusion så att ekot blir ett rum och inte bara upprepningar
+                float oL = dl, oR = dr;
+                for (int a = 0; a < 2; ++a)
+                {
+                    auto& b0 = tailAp[(size_t) a]; auto& b1 = tailAp[(size_t) (a + 2)];
+                    const int L0 = (int) b0.size(), L1 = (int) b1.size();
+                    const float d0 = b0[(size_t) tailApPos[a]], d1 = b1[(size_t) tailApPos[a + 2]];
+                    const float y0 = -0.55f * oL + d0, y1 = -0.55f * oR + d1;
+                    b0[(size_t) tailApPos[a]] = oL + 0.55f * y0; b1[(size_t) tailApPos[a + 2]] = oR + 0.55f * y1;
+                    if (++tailApPos[a] >= L0) tailApPos[a] = 0;
+                    if (++tailApPos[a + 2] >= L1) tailApPos[a + 2] = 0;
+                    oL = y0; oR = y1;
+                }
+                const float outG = 0.9f * juce::jmax (sv, 0.0001f);
+                x[0] += oL * outG; x[1] += oR * outG;
+                tailEnergy = tailEnergy * 0.9995f + std::abs (dl) + std::abs (dr) + std::abs (inL);
             }
 
             // mjuk säkerhetsmättning: resonans och kamfilter kan toppa högt
@@ -813,6 +1001,11 @@ private:
         bool dubLive = false;
         std::array<std::vector<float>, 8> ap;
         int apLen[8] {}, apPos[8] {};
+        // FRÄS 1.0: svepen och phasern
+        int sweepT = 0, sweepLen = 1;
+        bool duckOn = false; int duckFx = 0; float duckVel = 1.0f;
+        std::array<std::array<float, 6>, 2> phz {};
+        float phFb[2] { 0, 0 };
 
         void clear()
         {
@@ -827,6 +1020,7 @@ private:
             echoPos = 0; dubLpS[0] = dubLpS[1] = dubHpS[0] = dubHpS[1] = 0.0f; dubEnergy = 0.0f; dubLive = false;
             for (auto& c : ap) std::fill (c.begin(), c.end(), 0.0f);
             for (auto& q : apPos) q = 0;
+            duckOn = false; sweepT = 0; sweepLen = 1; for (auto& ch : phz) ch.fill (0.0f); phFb[0] = phFb[1] = 0.0f;
         }
 
         inline float tick (float atk)
@@ -926,7 +1120,7 @@ private:
     // mjuka kanter på en upprepad bit: 2,5 ms cosinus, kortare om biten är kort
     inline float edgeWin (int pos, int len) const
     {
-        const float fade = juce::jmax (4.0f, juce::jmin (0.0025f * (float) sr, (float) len / 4.0f));
+        const float fade = juce::jmax (4.0f, juce::jmin ((0.0025f + 0.02f * smetNow) * (float) sr, (float) len / 4.0f));
         const float d = juce::jmin ((float) pos + 0.5f, (float) (len - pos) - 0.5f);
         if (d >= fade) return 1.0f;
         const float t = juce::jmax (0.0f, d / fade);
@@ -979,10 +1173,25 @@ private:
         ls.dubLive = ls.dubEnergy > 1.0e-4f;
     }
 
-    void trigger (int li, const LanePatch& lp, float vel, int fx, int offset, const Patch& p)
+    void trigger (int li, const LanePatch& lp, float vel, int fx, int offset, const Patch& p, bool fromDuck = false)
     {
         auto& ls = lanes[(size_t) li];
-        const float stepLen = ls.stepSamples * lp.len;  // Längd = del av avståndet mellan hörnen
+        // LÅNGA HUGG / LUGN: ett långt hugg får klinga klart i stället för att klippas av nästa hörn.
+        // Och klingar det fortfarande ut tonas det snabbt ner först, så att bytet aldrig klickar.
+        if (! fromDuck && (lenMul > 1.001f || smetNow > 0.001f))
+        {
+            if (ls.stage == 1 || ls.stage == 2) { if (ls.curFx == fx && lenMul > 1.001f) return; }
+            if (ls.stage != 0 && ls.env > 0.02f)
+            {
+                ls.duckOn = true; ls.duckFx = fx; ls.duckVel = vel;
+                ls.stage = 3; ls.holdLeft = 0;
+                ls.relCoef = (float) std::exp (-1.0 / ((0.002 + 0.01 * smetNow) * sr));
+                return;
+            }
+        }
+        ls.duckOn = false;
+        // Längd = del av avståndet mellan hörnen (LÅNGA HUGG och STÖKIGHET kan göra det längre, upp till fyra takter)
+        const float stepLen = juce::jmin (ls.stepSamples * lp.len * lenMul, (float) (ringLen / 2));
         // byter formen effekt rensas fördröjningen, så att inget gammalt ljud läcker in
         if (fx != ls.curFx && (fx == FxKam || fx == FxFlans)) for (auto& c : ls.comb) std::fill (c.begin(), c.end(), 0.0f);
         ls.curFx = fx;
@@ -990,17 +1199,22 @@ private:
         ls.stage = 1;
         ls.idle = false;
         const bool holdType = fx == FxStutt || fx == FxTyst || fx == FxKrasch || fx == FxTejp || fx == FxBak
-                           || fx == FxFrys || fx == FxSkift || fx == FxDub || fx == FxOmvand;
+                           || fx == FxFrys || fx == FxSkift || fx == FxDub || fx == FxOmvand
+                           || fx == FxSvep || fx == FxStig || fx == FxFas;
+        const double minRel = (0.004 + 0.04 * smetNow) * sr;   // MJUKA KANTER: längre släpp
         if (holdType)
         {
             ls.holdLeft = (int) juce::jmax (8.0f, stepLen);
-            ls.relCoef = (float) std::exp (-1.0 / (0.004 * sr));
+            ls.relCoef = (float) std::exp (-1.0 / minRel);
         }
         else
         {
             ls.holdLeft = 0;
-            ls.relCoef = (float) std::exp (-1.0 / juce::jmax (0.004 * sr, (double) stepLen * 0.45));
+            ls.relCoef = (float) std::exp (-1.0 / juce::jmax (minRel, (double) stepLen * 0.45));
         }
+        ls.sweepT = 0;
+        ls.sweepLen = juce::jmax (1, ls.holdLeft);
+        if (fx == FxFas && ls.curFx != FxFas) for (auto& ch : ls.phz) ch.fill (0.0f);
         // MIDI UT: hugget som en not, lika lång som hugget
         if (p.midiUt && midiOutN < (int) midiOut.size() - 1)
         {
@@ -1052,6 +1266,12 @@ private:
     }
 
     double sr = 44100.0, samplesPerBeat = 22050.0;
+    // FRÄS 1.0
+    float lenMul = 1.0f, thinP = 0.0f, smetNow = 0.0f, atkNow = 0.0f, fasBygge = 1.0f;
+    int64_t omkK = INT64_MIN; double omkDelay = 0.0, omkPrev = 0.0; float omkFade = 1.0f, omkL = 0.0f, omkR = 0.0f; bool omkActive = false;
+    std::array<std::vector<float>, 2> tail; int tailLen = 1, tailPos = 0;
+    float tailLp[2] { 0, 0 }, tailHp[2] { 0, 0 }, tailLpA = 0.1f, tailHpA = 0.01f, tailEnergy = 0.0f;
+    std::array<std::vector<float>, 4> tailAp; int tailApPos[4] {};
     std::array<std::vector<float>, 2> ring, outRing;
     int ringLen = 1, writePos = 0, combLen = 1;
     std::array<LaneState, kLanes> lanes;
