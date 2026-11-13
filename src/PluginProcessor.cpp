@@ -10,7 +10,11 @@ FrasProcessor::FrasProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "FRAS", createLayout())
 {
+#if FRAS_TEST_UNLOCKED
+    licens::upplast().store (true);
+#else
     if (! FrasProcessor::isDemo) licens::kontrollera(); // fullversionen: finns en giltig nyckel?
+#endif
     midiEvents.reserve (1024);
     if (isDemo) applyPreset (demoPresets().front());
     startTimerHz (30); // hämtar scener som MIDI bett om

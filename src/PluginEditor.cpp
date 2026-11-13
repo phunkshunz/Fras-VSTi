@@ -429,6 +429,7 @@ public:
         {
             knobs[(size_t) k].attach (proc.apvts, lid (li, ids[k]), sprak::trU (names[k]));
             knobs[(size_t) k].setAccent (col);
+            knobs[(size_t) k].sida = true;   // kompakt: ratt till vänster, text till höger
             addAndMakeVisible (knobs[(size_t) k]);
         }
         knobs[0].slider.setTooltip (sprak::trU ("Antal hörn = antal hugg per varv"));
@@ -473,9 +474,9 @@ public:
         top.removeFromLeft (4);
         fx2.setBounds (top);
         helpArea = {};
-        r.removeFromTop (4);
+        r.removeFromTop (6);
         const int w = r.getWidth() / 6;
-        for (auto& k : knobs) k.setBounds (r.removeFromLeft (w));
+        for (auto& k : knobs) k.setBounds (r.removeFromLeft (w).withSizeKeepingCentre (w, juce::jmin (44, r.getHeight())));
     }
 
     // DEMO: allt utom FORM på/av och DJUP låses
@@ -528,6 +529,7 @@ public:
 
         mix.attach (proc.apvts, "mix", "MIX");
         ut.attach (proc.apvts, "ut", "UT");
+        for (auto* k : { &svang, &kaos, &dejavu, &pump }) k->sida = true;   // kompakt: större rattar med text bredvid
         svang.attach (proc.apvts, "svang", sprak::trU ("SVÄNG"));
         kaos.attach (proc.apvts, "kaos", "KAOS");
         makro.attach (proc.apvts, "makro", "MAKRO");
@@ -680,7 +682,7 @@ public:
 
         r.reduce (16, 0);
         r.removeFromBottom (14);
-        auto left = r.removeFromLeft (540);
+        auto left = r.removeFromLeft (470);   // kompakt (förut 540)
         r.removeFromLeft (14);
 
         sceneArea = left.removeFromTop (36);
@@ -693,13 +695,13 @@ public:
             for (auto& b : sceneBtn) b.setBounds (sa.removeFromLeft (bw).reduced (2, 0));
         }
         left.removeFromTop (8);
-        wheelArea = left.removeFromTop (492);
+        stripArea = left.removeFromBottom (122);
+        left.removeFromBottom (10);
+        wheelArea = left;
         wheel.setBounds (wheelArea.reduced (6));
-        left.removeFromTop (10);
-        stripArea = left;
         strip.setBounds (stripArea.reduced (12, 10));
 
-        globalArea = r.removeFromBottom (232);
+        globalArea = r.removeFromBottom (194);   // kompakt (förut 232)
         r.removeFromBottom (10);
         const int lh = (r.getHeight() - 3 * 8) / kLanes;
         for (int i = 0; i < kLanes; ++i)
@@ -732,8 +734,8 @@ public:
         fyll.setBounds (colB.removeFromTop (30)); colB.removeFromTop (10);
         fras.setBounds (colB.removeFromTop (30));
         ga.removeFromLeft (8);
-        auto grid = ga.removeFromLeft (juce::jmin (150, ga.getWidth() / 2));
-        auto rowA = grid.removeFromTop (grid.getHeight() / 2), rowB = grid;
+        auto grid = ga.removeFromLeft (juce::jmin (196, ga.getWidth() * 3 / 5));
+        auto rowA = grid.removeFromTop (grid.getHeight() / 2).reduced (0, 4), rowB = grid.reduced (0, 4);
         svang.setBounds (rowA.removeFromLeft (rowA.getWidth() / 2)); kaos.setBounds (rowA);
         dejavu.setBounds (rowB.removeFromLeft (rowB.getWidth() / 2)); pump.setBounds (rowB);
         makro.setBounds (ga.reduced (4, 0));
