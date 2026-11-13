@@ -43,7 +43,9 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload demo-senaste dist/FRAS-DEMO-macOS.zip --clobber -R ${{ github.repository }}
+        run: |
+          gh release view demo-senaste -R ${{ github.repository }} >/dev/null 2>&1 || gh release create demo-senaste -R ${{ github.repository }} --target ${{ github.sha }} --prerelease --title demo-senaste --notes "Byggs för hand." || sleep 10
+          gh release upload demo-senaste dist/FRAS-DEMO-macOS.zip --clobber -R ${{ github.repository }}
   windows:
     runs-on: windows-2022
     steps:
@@ -69,7 +71,9 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload demo-senaste dist/FRAS-DEMO-Windows.zip --clobber -R ${{ github.repository }}
+        run: |
+          gh release view demo-senaste -R ${{ github.repository }} >/dev/null 2>&1 || gh release create demo-senaste -R ${{ github.repository }} --target ${{ github.sha }} --prerelease --title demo-senaste --notes "Byggs för hand." || sleep 10
+          gh release upload demo-senaste dist/FRAS-DEMO-Windows.zip --clobber -R ${{ github.repository }}
   linux:
     runs-on: ubuntu-22.04
     steps:
@@ -99,7 +103,9 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload demo-senaste dist/FRAS-DEMO-Linux.zip --clobber -R ${{ github.repository }}
+        run: |
+          gh release view demo-senaste -R ${{ github.repository }} >/dev/null 2>&1 || gh release create demo-senaste -R ${{ github.repository }} --target ${{ github.sha }} --prerelease --title demo-senaste --notes "Byggs för hand." || sleep 10
+          gh release upload demo-senaste dist/FRAS-DEMO-Linux.zip --clobber -R ${{ github.repository }}
   # Lägger zipparna på grenen demo-zips, så att de kan flyttas till hemsidan
   zips:
     needs: [macos, windows, linux]
