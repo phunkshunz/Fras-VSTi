@@ -557,7 +557,7 @@ public:
             };
             for (const auto& k : ks)
             {
-                k.k->sida = true;
+                k.k->sida = false;   // namnet under ratten, så att alla sex får plats
                 k.k->attach (proc.apvts, k.id, sprak::trU (k.name));
                 k.k->setAccent (k.c);
                 k.k->slider.setTooltip (sprak::trU (k.tip));
@@ -730,7 +730,7 @@ public:
         left.removeFromTop (8);
         stripArea = left.removeFromBottom (122);
         left.removeFromBottom (8);
-        stokArea = left.removeFromBottom (92);
+        stokArea = left.removeFromBottom (112);
         left.removeFromBottom (8);
         {
             auto sa = stokArea.reduced (12, 8);
