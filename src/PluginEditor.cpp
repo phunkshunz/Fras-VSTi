@@ -553,6 +553,7 @@ public:
                 { &smet, "smet", "MJUK", concrete, "Mjukare kanter: huggen tonar in och ut i stället för att klippa" },
                 { &omkast, "omkast", "OMKAST", violet, "Byter ut sextondelar mot andra ur takten, i takt. Som en remix av loopen" },
                 { &frasbygge, "frasbygge", "BYGG", yellow, "Frasbygge: lugnt i början av frasen, mer och mer stök fram till slutet" },
+                { &motorK, "motor", "MOTOR", sodium, "Följer motorn i BETONG (NAV): lugnt i introt, mer stök i uppbyggnaden, svans i breaket och fullt ös i droppet. 0 = av" },
             };
             for (const auto& k : ks)
             {
@@ -738,8 +739,8 @@ public:
             const int cw = (top.getWidth() - 8) / 2;
             langBox.setBounds (top.removeFromLeft (cw)); top.removeFromLeft (8); omkBox.setBounds (top);
             sa.removeFromTop (4);
-            const int kw = sa.getWidth() / 5;
-            for (auto* k : { &stok, &svans, &smet, &omkast, &frasbygge }) k->setBounds (sa.removeFromLeft (kw));
+            const int kw = sa.getWidth() / 6;
+            for (auto* k : { &stok, &svans, &smet, &omkast, &frasbygge, &motorK }) k->setBounds (sa.removeFromLeft (kw));
         }
         wheelArea = left;
         wheel.setBounds (wheelArea.reduced (6));
@@ -901,7 +902,7 @@ private:
     juce::TextButton prev, next, linjar;
     DiceButton allt { sprak::trU ("Slumpa ett helt nytt läge"), "ALLT" };
     Knob mix, ut, svang, kaos, makro, dejavu, pump;
-    Knob stok, svans, smet, omkast, frasbygge;
+    Knob stok, svans, smet, omkast, frasbygge, motorK;
     juce::ComboBox langBox, omkBox;
     juce::ComboBox loop, fras;
     juce::ComboBox basBox, karBox, tonBox, foljBox, glidBox;

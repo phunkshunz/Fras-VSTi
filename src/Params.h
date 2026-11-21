@@ -199,6 +199,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "glid", 1 }, "Scenglid", glidNames(), 0));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "midiut", 1 }, "MIDI ut", false));
     // ---- 1.0: stöka roligare
+    // MOTOR (1.1): hur mycket FRÄS följer motorn i BETONG via NAV. Ingen motor = som förut.
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "motor", 1 }, "Motor", NormalisableRange<float> (0.0f, 1.0f), 0.7f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "stok", 1 }, u8 ("Stökighet"), NormalisableRange<float> (0.0f, 1.0f), 0.5f,
                AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) {
                    return v < 0.48f ? u8 ("LUGN ") + String (roundToInt ((0.5f - v) * 200.0f)) : (v > 0.52f ? u8 ("STÖK ") + String (roundToInt ((v - 0.5f) * 200.0f)) : String ("MITT")); })));

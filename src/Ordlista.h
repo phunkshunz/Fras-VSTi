@@ -164,5 +164,7 @@ inline constexpr Par kOrdlista[] =
     { "Filtersvep över hela hugget. Ton under mitten = stänger, över mitten = öppnar", "Filter sweep over the whole chop. Tone below centre = closes, above centre = opens" },
     { "Tonhöjden glider under hugget till ett intervall. Ton = -12, -7, -5, +5, +7 eller +12", "The pitch glides to an interval during the chop. Tone = -12, -7, -5, +5, +7 or +12" },
     { "Phaser som sveper under hugget. Ton = hur många svep", "Phaser that sweeps during the chop. Tone = how many sweeps" },
+    { "MOTOR", "ENGINE" },
+    { "Följer motorn i BETONG (NAV): lugnt i introt, mer stök i uppbyggnaden, svans i breaket och fullt ös i droppet. 0 = av", "Follows the engine in BETONG (NAV): calm in the intro, more mess in the build-up, tails in the break and full chaos in the drop. 0 = off" },
 };
 } // namespace sprak

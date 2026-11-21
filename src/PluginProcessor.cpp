@@ -107,6 +107,25 @@ Patch FrasProcessor::readPatch() const
     return p;
 }
 
+// MOTOR: BETONG:s motor berättar via NAV var i låten vi är. FRÄS lugnar sig i introt,
+// stökar mer och mer i uppbyggnaden, låter effekterna klinga i breaket och går loss i droppet.
+void FrasProcessor::foljMotorn (Patch& p, int n)
+{
+    const float amt = pv (apvts, "motor");
+    if (! navReady.load (std::memory_order_relaxed) || amt <= 0.001f) { navMotor.active = false; return; }
+    navMotor.update (nav, (int64_t) juce::Time::currentTimeMillis(), n / juce::jmax (1.0, getSampleRate()));
+    if (! navMotor.active) return;
+    const auto& m = navMotor;
+    const float e = (m.energy - 0.5f) * amt;
+    p.stok = juce::jlimit (0.0f, 1.0f, p.stok + 0.35f * e + 0.45f * amt * m.lift - 0.3f * amt * m.brk + 0.3f * amt * m.drop);
+    p.makro = juce::jlimit (0.0f, 1.0f, p.makro + 0.25f * e + 0.3f * amt * m.lift + 0.2f * amt * m.drop);
+    p.kaos = juce::jlimit (0.0f, 1.0f, p.kaos + 0.2f * amt * m.drop + 0.15f * amt * m.lift);
+    p.svans = juce::jlimit (0.0f, 1.0f, p.svans + 0.6f * amt * m.brk + 0.25f * amt * m.lift);
+    p.omkast = juce::jlimit (0.0f, 1.0f, p.omkast * (1.0f - m.brk * amt) + 0.3f * amt * m.drop);
+    if (m.fas == mh::FasIntro) p.mix *= 1.0f - 0.5f * amt;
+    if (m.lift > 0.85f) p.fyll = true;   // sista biten av lyftet: fyll
+}
+
 void FrasProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     // Ingen giltig nyckel: rakt igenom tills maskinen låses upp
@@ -147,7 +166,9 @@ void FrasProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             for (int nn : { midi::Broms, midi::Rusa, midi::Frys, midi::Fyll, midi::Bakat, midi::Halva })
                 if (midiEvents.size() < midiEvents.capacity()) midiEvents.push_back ({ meta.samplePosition, nn, 0.0f, false });
     }
-    engine.process (readPatch(), bpm, ppq, L, R, n, midiEvents.data(), (int) midiEvents.size());
+    auto patch = readPatch();
+    foljMotorn (patch, n);
+    engine.process (patch, bpm, ppq, L, R, n, midiEvents.data(), (int) midiEvents.size());
     midi.clear();
     // MIDI UT: varje hugg som en not (C2 = form 1 ... D#2 = form 4) på kanal 1
     for (int k = 0; k < engine.midiOutN; ++k)
@@ -321,6 +342,7 @@ void FrasProcessor::recallScene (int i)
 
 void FrasProcessor::timerCallback()
 {
+    if (! navReady.load() && pv (apvts, "motor") > 0.001f && ++navTries < 3) navReady.store (nav.open());
    #if FRAS_DEMO
     // låsta parametrar (även automation från DAW:en) går tillbaka till läget
     for (const auto& [id, v] : demoLocked)

@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Params.h"
 #include "Engine.h"
+#include "Nav.h"
 #include "Presets.h"
 
 // DEMO: byggs med -DFRAS_DEMO=ON. Samma kod, men bara några rattar öppna.
@@ -15,6 +16,11 @@ class FrasProcessor : public juce::AudioProcessor, private juce::Timer
 public:
     FrasProcessor();
     ~FrasProcessor() override { stopTimer(); }
+    mh::Nav nav;
+    mh::NavMotor navMotor;
+    std::atomic<bool> navReady { false };
+    int navTries = 0;
+    void foljMotorn (Patch& p, int n);
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
