@@ -20,7 +20,7 @@ public:
     mh::NavMotor navMotor;
     std::atomic<bool> navReady { false };
     int navTries = 0;
-    void foljMotorn (Patch& p, int n);
+    void foljMotorn (fr::Patch& p, int n);
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
