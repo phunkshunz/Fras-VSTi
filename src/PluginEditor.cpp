@@ -1,3 +1,4 @@
+#include "Tele.h"
 #include "PluginEditor.h"
 #include "Sprak.h"
 
@@ -663,12 +664,12 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (ground);
+        tele::chassis(g,getWidth(),getHeight());
         // toppen
         auto top = getLocalBounds().removeFromTop (60).reduced (18, 8);
         g.setColour (sodium);
         g.setFont (juce::FontOptions (40.0f, juce::Font::bold).withHorizontalScale (0.82f));
-        g.drawText (sprak::trU ("FRÄS"), top.removeFromLeft (110), juce::Justification::centredLeft);
+        tele::plaque(g,(top.removeFromLeft (110)).toFloat().reduced(1),sprak::trU ("FRÄS"));
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
         auto sub = top.removeFromLeft (190);
@@ -939,6 +940,9 @@ FrasEditor::FrasEditor (FrasProcessor& p) : juce::AudioProcessorEditor (&p), pro
     };
     addAndMakeVisible (sprakKnapp);
     if (! FrasProcessor::isDemo) addChildComponent (licensRuta);
+    setResizable (true,true);
+    setResizeLimits (kW/2,kH/2,kW*3/2,kH*3/2);
+    if(auto* limits=getConstrainer()) limits->setFixedAspectRatio(double(kW)/kH);
     setSize (kW, kH);
 }
 
@@ -959,9 +963,14 @@ void FrasEditor::byggPanel()
 
 void FrasEditor::resized()
 {
-    content->setBounds (getLocalBounds());
+    if(!content || getWidth()<1 || getHeight()<1)return;
+    const auto zoom=juce::AffineTransform::scale(juce::jmin(float(getWidth())/kW,float(getHeight())/kH));
+    content->setTransform(zoom);
+    sprakKnapp.setTransform(zoom);
+
+    content->setBounds (0,0,kW,kH);
     // SV | EN, i samma skala som panelen
-    sprakKnapp.setTransform (juce::AffineTransform());
+
     sprakKnapp.setBounds (18 + 260, 8 + 4, 38, 14);
     licensRuta.setBounds (getLocalBounds());
     licensRuta.toFront (false);
