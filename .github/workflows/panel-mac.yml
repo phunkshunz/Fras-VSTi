@@ -1,0 +1,52 @@
+name: Maskinhallen panel and Universal Mac
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Universal
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build build --config Release -j 3
+      - name: Validate panel at three sizes
+        run: |
+          cmake --build build --config Release --target TelePanelCheck -j 3
+          ./build/TelePanelCheck
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FRAS-panel
+          path: panel.png
+          if-no-files-found: error
+      - name: Sign, install in temporary home and verify both slices
+        run: |
+          art=build/Fras_artefacts/Release
+          mkdir FRAS
+          cp -R "$art/VST3/FRAS.vst3" "$art/AU/FRAS.component" FRAS/
+          if test -d "$art/Standalone/FRAS.app"; then cp -R "$art/Standalone/FRAS.app" FRAS/; fi
+          for bundle in FRAS/*; do
+            codesign --force --deep --sign - "$bundle"
+            codesign --verify --strict "$bundle"
+          done
+          cp scripts/installera.command README.md panel.png FRAS/
+          chmod +x FRAS/installera.command
+          ditto -c -k --keepParent FRAS FRAS-macOS.zip
+          ditto -x -k FRAS-macOS.zip extracted
+          export HOME="$RUNNER_TEMP/fixture"
+          for pass in 1 2; do
+            echo | bash extracted/FRAS/installera.command
+            for b in VST3/FRAS.vst3 Components/FRAS.component; do
+              bundle="$HOME/Library/Audio/Plug-Ins/$b"
+              codesign --verify --strict "$bundle"
+              lipo "$bundle/Contents/MacOS/FRAS" -verify_arch x86_64 arm64
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FRAS-Universal
+          path: FRAS-macOS.zip
+          if-no-files-found: error
