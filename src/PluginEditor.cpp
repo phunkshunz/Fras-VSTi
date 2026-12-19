@@ -10,9 +10,9 @@ using ButtonAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
 namespace
 {
-const juce::Colour yellow { 0xffe0c14f };
-const juce::Colour violet { 0xffb58cf0 };
-const juce::Colour red { 0xffe56b5c };
+const juce::Colour yellow { 0xffb8901a };
+const juce::Colour violet { 0xff7d58c4 };
+const juce::Colour red { 0xffc8483a };
 
 juce::Colour laneColour (int i)
 {
@@ -36,14 +36,14 @@ public:
         {
             g.setColour (down ? raised.brighter (0.15f) : (over ? raised.brighter (0.06f) : raised)); g.fillRoundedRectangle (r, 4.0f);
             g.setColour (over ? sodium : line2); g.drawRoundedRectangle (r, 4.0f, 1.0f);
-            g.setColour (ArmColours::text); g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
+            g.setColour (tema::screenInk); g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
             g.drawText (sprak::tr (label), r.withTrimmedLeft (r.getHeight()), juce::Justification::centred);
             r = r.removeFromLeft (r.getHeight()).reduced (4.0f);
         }
         const float s = juce::jmin (r.getWidth(), r.getHeight());
         auto d = juce::Rectangle<float> (s, s).withCentre (r.getCentre());
         g.setColour (down ? sodium.brighter (0.2f) : (over ? sodium : sodiumDk)); g.fillRoundedRectangle (d, s * 0.22f);
-        g.setColour (ground); const float pr = s * 0.09f;
+        g.setColour (tema::paperHi); const float pr = s * 0.09f;
         auto pip = [&] (float fx, float fy) { g.fillEllipse (d.getX() + d.getWidth() * fx - pr, d.getY() + d.getHeight() * fy - pr, pr * 2, pr * 2); };
         if (face % 2 == 1) pip (0.5f, 0.5f);
         if (face >= 2) { pip (0.27f, 0.27f); pip (0.73f, 0.73f); }
@@ -143,7 +143,7 @@ public:
 
         // mitten: tempo och läge
         auto mid = juce::Rectangle<float> (150, 80).withCentre (c);
-        g.setColour (ground.withAlpha (0.75f));
+        g.setColour (tema::paperHi.withAlpha (0.85f));
         g.fillRoundedRectangle (mid.reduced (8, 6), 6.0f);
         g.setColour (text);
         g.setFont (juce::FontOptions (40.0f, juce::Font::bold).withHorizontalScale (0.9f));
@@ -159,14 +159,14 @@ public:
             const char* nm = gst == midi::Broms ? "BROMS" : gst == midi::Frys ? "FRYS" : u8"BAKÅT";
             auto badge = juce::Rectangle<float> (74, 18).withCentre ({ c.x, mid.getY() - 28 });
             g.setColour (cold); g.fillRoundedRectangle (badge, 4.0f);
-            g.setColour (ground); g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+            g.setColour (tema::paperHi); g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
             g.drawText (sprak::trU (nm), badge, juce::Justification::centred);
         }
         if (fillNow)
         {
             auto badge = juce::Rectangle<float> (58, 18).withCentre ({ c.x, mid.getY() - 6 });
             g.setColour (sodium); g.fillRoundedRectangle (badge, 4.0f);
-            g.setColour (ground); g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+            g.setColour (tema::paperHi); g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
             g.drawText (sprak::tr ("FYLL"), badge, juce::Justification::centred);
         }
         if (patch.loopLen > 0 && patch.dejavu > 0.0f)
@@ -665,6 +665,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         tele::chassis(g,getWidth(),getHeight());
+        tele::enamel (g, { 4.0f, 3.0f, (float) getWidth() - 8.0f, 54.0f });   // krämvit rubrikpanel
         // toppen
         auto top = getLocalBounds().removeFromTop (60).reduced (18, 8);
         g.setColour (sodium);
@@ -814,7 +815,7 @@ private:
             auto& b = sceneBtn[(size_t) i];
             const bool has = proc.sceneStored (i);
             b.setColour (juce::TextButton::buttonColourId, has ? raised.brighter (0.25f) : raised);
-            b.setColour (juce::TextButton::textColourOffId, has ? ArmColours::text : muted.withAlpha (0.6f));
+            b.setColour (juce::TextButton::textColourOffId, has ? tema::screenInk : ArmColours::line2);
             b.setToggleState (i == shownScene && has, juce::dontSendNotification);
         }
     }
