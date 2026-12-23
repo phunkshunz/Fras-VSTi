@@ -139,15 +139,20 @@ inline float hermite (float y0, float y1, float y2, float y3, float t)
 namespace sat
 {
 inline float f (float x) { const float a = std::abs (x); return a <= 0.8f ? x : std::copysign (0.8f + 0.4f * std::tanh ((a - 0.8f) * 2.5f), x); }
+inline float logcosh (float z) { z = std::abs (z); return z + std::log1p (std::exp (-2.0f * z)) - 0.69314718f; }
+inline float F (float x) { const float a = std::abs (x); return a <= 0.8f ? 0.5f * a * a : 0.32f + 0.8f * (a - 0.8f) + 0.16f * logcosh ((a - 0.8f) * 2.5f); }
+
+// Double-precision ADAA for the enhanced FET/ARG modes.
 inline double logcosh (double z) { z = std::abs (z); return z + std::log1p (std::exp (-2.0 * z)) - 0.6931471805599453; }
 inline double F (double x) { const double a = std::abs (x); return a <= 0.8 ? 0.5 * a * a : 0.32 + 0.8 * (a - 0.8) + 0.16 * logcosh ((a - 0.8) * 2.5); }
-inline float adaa (float x, float& prev)
+inline float adaa (float x, float& prev, bool enhanced)
 {
     if (! std::isfinite (x)) { prev = 0.f; return 0.f; }
     float y;
     if (std::abs (x) <= 0.8f && std::abs (prev) <= 0.8f) y = x;          // linjärt: ingen fördröjning
     else if (std::abs (x - prev) < 1.0e-4f) y = f (0.5f * (x + prev));
-    else y = (float) ((F (x) - F (prev)) / ((double) x - prev));
+    else if (enhanced) y = (float) ((F ((double) x) - F ((double) prev)) / ((double) x - prev));
+    else y = (F (x) - F (prev)) / (x - prev); // REN: preserve old renders
     prev = x;
     return y;
 }
@@ -684,11 +689,19 @@ public:
                     case FxKam:
                     {
                         const float d = combDelay[li];
+                        const int di = (int) d; const float fr = d - (float) di;
                         for (int c = 0; c < 2; ++c)
                         {
                             auto& buf = ls.comb[(size_t) c];
-                            // Same four-point interpolation as the flanger: preserve the upper harmonics.
-                            const float dl = readBuf (buf, combLen, ls.combPos, d);
+                            // REN keeps the original response; FET/ARG use four-point delay reads.
+                            float dl;
+                            if (p.karaktar != 0) dl = readBuf (buf, combLen, ls.combPos, d);
+                            else
+                            {
+                                int r0 = ls.combPos - di; if (r0 < 0) r0 += combLen;
+                                int r1 = r0 - 1; if (r1 < 0) r1 += combLen;
+                                dl = buf[(size_t) r0] + (buf[(size_t) r1] - buf[(size_t) r0]) * fr;
+                            }
                             const float y = std::tanh (x[c] * e + combFb[li] * dl);
                             buf[(size_t) ls.combPos] = y;
                             x[c] += (y * (1.0f - combFb[li] * 0.6f) - x[c]) * juce::jmin (1.0f, w * 1.4f);
@@ -908,8 +921,8 @@ public:
             }
 
             // mjuk säkerhetsmättning: resonans och kamfilter kan toppa högt
-            x[0] = sat::adaa (x[0], satPrev[0]);
-            x[1] = sat::adaa (x[1], satPrev[1]);
+            x[0] = sat::adaa (x[0], satPrev[0], p.karaktar != 0);
+            x[1] = sat::adaa (x[1], satPrev[1], p.karaktar != 0);
 
             mixSm += (mixT - mixSm) * smA;
             outSm += (outT - outSm) * smA;

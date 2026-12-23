@@ -76,6 +76,23 @@ int main()
         check (worst == 0.0, "allt nytt avstängt: exakt samma ljud som 0.6");
     }
 
+    // FRÄS 1.2: FET and ARG use the enhanced comb/ADAA path; REN remains bit-identical.
+    for (int mode : { 1, 2 })
+    {
+        auto oldE = std::make_unique<fr_old::Engine>(); auto newE = std::make_unique<fr::Engine>();
+        oldE->prepare (sr, 512); newE->prepare (sr, 512);
+        fr_old::Patch pa; fr::Patch pb;
+        setup (pa, fr::FxKam, fr::FxKam, fr::FxSkar, fr::FxPop);
+        setup (pb, fr::FxKam, fr::FxKam, fr::FxSkar, fr::FxPop);
+        pa.karaktar = pb.karaktar = mode;
+        std::vector<float> la, ra, lb, rb;
+        run (*oldE, pa, in, la, ra, sr); run (*newE, pb, in, lb, rb, sr);
+        const double change = std::max (diff (la, lb), diff (ra, rb));
+        std::printf ("FET/ARG %d difference %.6f peak %.4f\n", mode, change, std::max (peak (lb), peak (rb)));
+        check (change > 1.0e-5 && std::max (peak (lb), peak (rb)) <= 1.0f,
+               "enhanced comb/ADAA changes the output without nonfinite or over-level samples");
+    }
+
     // ---- NYTT
     {
         auto base = [&] (fr::Patch& p) { setup (p, fr::FxSkar, fr::FxDub, fr::FxKam, fr::FxStutt); };
