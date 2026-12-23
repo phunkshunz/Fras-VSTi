@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(FRAS VERSION 1.1.0)
+project(FRAS VERSION 1.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -41,6 +41,7 @@ else()
     set(FRAS_LV2 "https://phunkshunz.github.io/lv2/Fras")
 endif()
 
+set(FRAS_FORMATS "VST3;AU;Standalone;${PHZ_EXTRA_FORMATS}" CACHE STRING "JUCE plugin formats")
 juce_add_plugin(Fras
     COMPANY_NAME "phunkshunz"
     PRODUCT_NAME "${FRAS_PRODUCT}"
@@ -56,7 +57,7 @@ juce_add_plugin(Fras
     VST3_CATEGORIES Fx Filter
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     LV2URI "${FRAS_LV2}"
-    FORMATS VST3 AU Standalone ${PHZ_EXTRA_FORMATS})
+    FORMATS ${FRAS_FORMATS})
 
 target_sources(Fras
     PRIVATE
@@ -114,3 +115,8 @@ add_executable(TelePanelCheck EXCLUDE_FROM_ALL tests/PanelCheck.cpp)
 target_include_directories(TelePanelCheck PRIVATE $<TARGET_PROPERTY:Fras,INCLUDE_DIRECTORIES>)
 target_compile_definitions(TelePanelCheck PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
 target_link_libraries(TelePanelCheck PRIVATE Fras)
+
+include(FetchContent)
+FetchContent_Declare(clapjuce GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git GIT_TAG cacbc07d54a86f35c2c4430ab37cdb57b6b746da GIT_SUBMODULES_RECURSE TRUE)
+FetchContent_MakeAvailable(clapjuce)
+clap_juce_extensions_plugin(TARGET Fras CLAP_ID "${FRAS_BUNDLE}" CLAP_FEATURES audio-effect filter)

@@ -139,14 +139,15 @@ inline float hermite (float y0, float y1, float y2, float y3, float t)
 namespace sat
 {
 inline float f (float x) { const float a = std::abs (x); return a <= 0.8f ? x : std::copysign (0.8f + 0.4f * std::tanh ((a - 0.8f) * 2.5f), x); }
-inline float logcosh (float z) { z = std::abs (z); return z + std::log1p (std::exp (-2.0f * z)) - 0.69314718f; }
-inline float F (float x) { const float a = std::abs (x); return a <= 0.8f ? 0.5f * a * a : 0.32f + 0.8f * (a - 0.8f) + 0.16f * logcosh ((a - 0.8f) * 2.5f); }
+inline double logcosh (double z) { z = std::abs (z); return z + std::log1p (std::exp (-2.0 * z)) - 0.6931471805599453; }
+inline double F (double x) { const double a = std::abs (x); return a <= 0.8 ? 0.5 * a * a : 0.32 + 0.8 * (a - 0.8) + 0.16 * logcosh ((a - 0.8) * 2.5); }
 inline float adaa (float x, float& prev)
 {
+    if (! std::isfinite (x)) { prev = 0.f; return 0.f; }
     float y;
     if (std::abs (x) <= 0.8f && std::abs (prev) <= 0.8f) y = x;          // linjärt: ingen fördröjning
     else if (std::abs (x - prev) < 1.0e-4f) y = f (0.5f * (x + prev));
-    else y = (F (x) - F (prev)) / (x - prev);
+    else y = (float) ((F (x) - F (prev)) / ((double) x - prev));
     prev = x;
     return y;
 }
@@ -174,7 +175,7 @@ public:
 
     void prepare (double sampleRate, int /*maxBlock*/)
     {
-        sr = sampleRate;
+        sr = std::isfinite (sampleRate) && sampleRate >= 8000.0 && sampleRate <= 384000.0 ? sampleRate : 48000.0;
         ringLen = (int) (sr * 4.0) + 8;
         for (auto& ch : ring) ch.assign ((size_t) ringLen, 0.0f);
         for (auto& ch : outRing) ch.assign ((size_t) ringLen, 0.0f);
@@ -683,13 +684,11 @@ public:
                     case FxKam:
                     {
                         const float d = combDelay[li];
-                        const int di = (int) d; const float fr = d - (float) di;
                         for (int c = 0; c < 2; ++c)
                         {
                             auto& buf = ls.comb[(size_t) c];
-                            int r0 = ls.combPos - di; if (r0 < 0) r0 += combLen;
-                            int r1 = r0 - 1; if (r1 < 0) r1 += combLen;
-                            const float dl = buf[(size_t) r0] + (buf[(size_t) r1] - buf[(size_t) r0]) * fr;
+                            // Same four-point interpolation as the flanger: preserve the upper harmonics.
+                            const float dl = readBuf (buf, combLen, ls.combPos, d);
                             const float y = std::tanh (x[c] * e + combFb[li] * dl);
                             buf[(size_t) ls.combPos] = y;
                             x[c] += (y * (1.0f - combFb[li] * 0.6f) - x[c]) * juce::jmin (1.0f, w * 1.4f);
