@@ -1,4 +1,4 @@
-name: FRAS 1.2.1 DSP candidate - seven formats
+name: FRAS 1.2.2 DSP candidate - seven formats
 on:
   push:
     branches: [codex/dsp-1.2.0]
@@ -63,19 +63,21 @@ jobs:
         if: matrix.platform == 'LINUX'
         run: |
           cmake --build build --parallel 3 --target TelePanelCheck
-          xvfb-run -a -s "-screen 0 2560x1600x24" ./build/TelePanelCheck
+          HOME="$(mktemp -d)" xvfb-run -a -s "-screen 0 2560x1600x24" ./build/TelePanelCheck
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'LINUX'
         with:
-          name: FRAS-panel-1.2.1
-          path: panel.png
+          name: FRAS-panel-1.2.2
+          path: |
+            panel_en.png
+            panel_sv.png
           if-no-files-found: error
           retention-days: 90
       - name: Package native binaries
-        run: python tools/pack-dsp.py FRAS Fras 1.2.1 ${{ matrix.platform }}
+        run: python tools/pack-dsp.py FRAS Fras 1.2.2 ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
         with:
-          name: FRAS-${{ matrix.platform }}-1.2.1
+          name: FRAS-${{ matrix.platform }}-1.2.2
           path: packaged/*.zip
           if-no-files-found: error
           retention-days: 30
@@ -92,12 +94,12 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          pattern: FRAS-[LOW]*-1.2.1
+          pattern: FRAS-[LOW]*-1.2.2
           path: downloaded
           merge-multiple: true
       - uses: actions/download-artifact@v4
         with:
-          name: FRAS-panel-1.2.1
+          name: FRAS-panel-1.2.2
           path: panel
       - name: Build and verify 7 customer packages and owner archive
         run: |
@@ -106,7 +108,7 @@ jobs:
           python tools/pack-final.py
       - uses: actions/upload-artifact@v4
         with:
-          name: FRAS_1.2.1_ALL_FORMATS
+          name: FRAS_1.2.2_ALL_FORMATS
           path: final/*
           if-no-files-found: error
           retention-days: 90
@@ -114,4 +116,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "fras-final-1.2.1-${GITHUB_RUN_ID}" final/*.zip final/*.pdf final/QA_PACKAGE.json --draft --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --title "FRAS 1.2.1 — Maskinhallen format packages" --notes "Native candidate builds, exact manufacturer standard, stable identifiers; 7 distinct customer ZIPs and owner archive. Mac universal ad-hoc signed, Windows x64, Linux x64. DAW listening checks pending. Not notarized."
+          gh release create "fras-final-1.2.2-${GITHUB_RUN_ID}" final/*.zip final/*.pdf final/QA_PACKAGE.json --draft --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --title "FRAS 1.2.2 — Maskinhallen format packages" --notes "Native candidate builds, verified Swedish/English editor controls, exact manufacturer standard, stable identifiers; 7 distinct customer ZIPs and owner archive. Mac universal ad-hoc signed, Windows x64, Linux x64. DAW listening checks pending. Not notarized."

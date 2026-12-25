@@ -150,7 +150,7 @@ public:
         g.drawText (String (juce::roundToInt (proc.engine.bpmLive.load())), mid.withTrimmedBottom (20), juce::Justification::centred);
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-        String sub = "BPM  " + sprak::trU ("·") + "  " + taktNames()[(int) proc.apvts.getRawParameterValue ("takt")->load()].toUpperCase();
+        String sub = "BPM  " + sprak::trU ("·") + "  " + sprak::tr (taktNames()[(int) proc.apvts.getRawParameterValue ("takt")->load()]).toUpperCase();
         if (patch.linjar) sub << "  " << sprak::trU ("·  LINJÄR");
         g.drawText (sprak::tr (sub), mid.withTrimmedTop (50).withTrimmedBottom (8), juce::Justification::centred);
         const int gst = proc.engine.gestureLive.load();
@@ -173,7 +173,7 @@ public:
         {
             g.setColour (violet.withAlpha (0.8f));
             g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText (sprak::trU ("DÉJÀ VU ") + String (juce::roundToInt (patch.dejavu * 100)) + "%  /  " + String (patch.loopLen) + " VARV",
+            g.drawText (sprak::trU ("DÉJÀ VU ") + String (juce::roundToInt (patch.dejavu * 100)) + "%  /  " + String (patch.loopLen) + " " + sprak::tr ("VARV"),
                         juce::Rectangle<float> (200, 14).withCentre ({ c.x, mid.getBottom() + 4 }), juce::Justification::centred);
         }
 
@@ -298,7 +298,7 @@ public:
             const auto col = laneColour (li);
             g.setColour (lp.on ? col : muted.withAlpha (0.5f));
             g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-            g.drawText (fxNames()[lp.fx], row.withWidth (labelW), juce::Justification::centredLeft);
+            g.drawText (sprak::tr (fxNames()[lp.fx]), row.withWidth (labelW), juce::Justification::centredLeft);
 
             // vilka rutor får ett hugg i detta varv?
             std::array<bool, cells> on {};
@@ -388,7 +388,7 @@ public:
     LanePanel (FrasProcessor& p, int laneIndex) : proc (p), li (laneIndex)
     {
         const auto col = laneColour (li);
-        onBtn.setButtonText ("FORM " + String (li + 1));
+        onBtn.setButtonText (sprak::tr ("FORM") + " " + String (li + 1));
         onBtn.setClickingTogglesState (true);
         onBtn.setColour (juce::TextButton::buttonOnColourId, col);
         onAtt = std::make_unique<ButtonAtt> (proc.apvts, lid (li, "on"), onBtn);
@@ -397,13 +397,13 @@ public:
         fx.addItemList (fxNames(), 1);
         fx.setColour (juce::ComboBox::arrowColourId, col);
         fxAtt = std::make_unique<ComboAtt> (proc.apvts, lid (li, "fx"), fx);
-        fx.onChange = [this] { fx.setTooltip (fxHelp()[fx.getSelectedItemIndex()]); repaint(); };
+        fx.onChange = [this] { fx.setTooltip (sprak::tr (fxHelp()[juce::jlimit (0, FxCount - 1, fx.getSelectedItemIndex())])); repaint(); };
         addAndMakeVisible (fx);
 
         cond.addItemList (condNames(), 1);
         cond.setColour (juce::ComboBox::arrowColourId, col);
         condAtt = std::make_unique<ComboAtt> (proc.apvts, lid (li, "cond"), cond);
-        cond.onChange = [this] { cond.setTooltip (condHelp()[cond.getSelectedItemIndex()]); repaint(); };
+        cond.onChange = [this] { cond.setTooltip (sprak::tr (condHelp()[juce::jlimit (0, geo::CondCount - 1, cond.getSelectedItemIndex())])); repaint(); };
         cond.setTooltip (sprak::trU ("Villkor: när formen får hugga"));
         addAndMakeVisible (cond);
 
@@ -456,7 +456,7 @@ public:
         g.setFont (juce::FontOptions (10.5f));
         const int fxi = juce::jlimit (0, FxCount - 1, fx.getSelectedItemIndex());
         const int ci = juce::jlimit (0, geo::CondCount - 1, cond.getSelectedItemIndex());
-        if (! helpArea.isEmpty()) g.drawFittedText (ci > 0 ? condHelp()[ci] : fxHelp()[fxi], helpArea, juce::Justification::centredLeft, 2, 0.9f);
+        if (! helpArea.isEmpty()) g.drawFittedText (sprak::tr (ci > 0 ? condHelp()[ci] : fxHelp()[fxi]), helpArea, juce::Justification::centredLeft, 2, 0.9f);
     }
 
     void resized() override
@@ -675,13 +675,13 @@ public:
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
         auto sub = top.removeFromLeft (190);
         if (FrasProcessor::isDemo) g.setColour (sodium);
-        g.drawText (FrasProcessor::isDemo ? sprak::tr ("DEMO · MASKINHALLEN") : sprak::tr ("MASKINHALLEN"), sub.removeFromTop (sub.getHeight() / 2), juce::Justification::bottomLeft);
+        g.drawText (FrasProcessor::isDemo ? sprak::trU ("DEMO · MASKINHALLEN") : sprak::tr ("MASKINHALLEN"), sub.removeFromTop (sub.getHeight() / 2), juce::Justification::bottomLeft);
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.0f));
         #if defined (JucePlugin_VersionString)
-        g.drawText (sprak::trU ("geometrisk filtermaskin") + juce::String (" · v") + JucePlugin_VersionString, sub, juce::Justification::topLeft);
+        g.drawText (sprak::trU ("geometrisk filtermaskin") + juce::String (" / v") + JucePlugin_VersionString, sub, juce::Justification::topLeft);
        #else
-        g.drawText (sprak::trU ("geometrisk filtermaskin") + juce::String (" · v1.2.1"), sub, juce::Justification::topLeft);
+        g.drawText (sprak::trU ("geometrisk filtermaskin") + juce::String (" / v1.2.2"), sub, juce::Justification::topLeft);
        #endif
 
         // ram runt hjulet och remsan

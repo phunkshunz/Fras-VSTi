@@ -15,7 +15,7 @@ try:
     f=cast(e.factory(b"clap.plugin-factory"),FP)
     assert f and f.contents.count(f)==1
     d=f.contents.desc(f,0).contents
-    assert (d.id,d.vendor,d.plugin_version)==(b"com.phunkshunz.fras",b"Phunkshunz Audio",b"1.2.1"), (d.id,d.vendor,d.plugin_version)
+    assert (d.id,d.vendor,d.plugin_version)==(b"com.phunkshunz.fras",b"Phunkshunz Audio",b"1.2.2"), (d.id,d.vendor,d.plugin_version)
     print("CLAP runtime descriptor validated",d.id,d.vendor,d.plugin_version)
 finally:
     e.deinit()

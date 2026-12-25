@@ -7,16 +7,18 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 from PIL import Image
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 NAME = "FRAS"
 VENDOR = "Phunkshunz Audio"
 IN = pathlib.Path("downloaded")
 OUT = pathlib.Path("final")
 OUT.mkdir(exist_ok=True)
-PANEL = pathlib.Path("panel/panel.png")
+PANEL = pathlib.Path("panel/panel_en.png")
+PANEL_SV = pathlib.Path("panel/panel_sv.png")
 LOGO = pathlib.Path("logo.png")
-assert PANEL.is_file() and LOGO.is_file(), "Missing genuine panel or official brand logo"
+assert PANEL.is_file() and PANEL_SV.is_file() and LOGO.is_file(), "Missing genuine panel or official brand logo"
 Image.open(PANEL).verify()
+Image.open(PANEL_SV).verify()
 Image.open(LOGO).verify()
 FORMATS={"OSX":{"VST3":".vst3","CLAP":".clap","AU":".component"},
          "WIN":{"VST3":".vst3","CLAP":".clap"},
@@ -65,7 +67,7 @@ y=head(c,2,"The working panel")
 im=Image.open(PANEL);iw,ih=im.size
 w=515;hh=min(w*ih/iw,315);w=hh*iw/ih
 c.drawImage(str(PANEL),(A4[0]-w)/2,y-hh,width=w,height=hh,mask="auto");y-=hh+20
-c.setFillColor(colors.HexColor("#596060"));c.setFont("Helvetica-Oblique",9);c.drawString(40,y,"Actual editor render from the native build; activation dialog omitted in the product view.")
+c.setFillColor(colors.HexColor("#596060"));c.setFont("Helvetica-Oblique",9);c.drawString(40,y,"Actual English editor render from the native build; activation dialog omitted.")
 y-=30
 y=sec(c,y,"Central wheel and strip","A full rotation is one selected cycle: half, one, two or four bars. Corners represent hits; hollow corners indicate hits omitted by Chaos. The rhythm strip gives a linear view of the same travel, including kick timing.")
 y=sec(c,y,"Four shape lanes","Choose an effect and condition; adjust corners (1–16), rotation, autonomous spin, depth, tone and length. Lanes run in series from one to four. Alternate effect modes can assign another effect to selected corners.")
@@ -81,7 +83,7 @@ c.showPage()
 y=head(c,4,"MIDI and troubleshooting")
 y=sec(c,y,"MIDI note control (middle C = MIDI 60)","C1: brake. C#1: double spin. D1: freeze. D#1: fill. E1: reverse. F1: half speed. C2–D#2: trigger lanes 1–4 with velocity. C3–G3: recall scenes 1–8. Hold a note for the corresponding temporary gesture. MIDI OUT can send lane hits (C2–D#2, channel 1) to compatible hosts.")
 y=sec(c,y,"If sound is unexpected","Check that the track contains audio and the plug-in has been activated if required. If no hit is audible, verify DAW transport, lane enable, hit condition, Mix and Depth. Lower output or Mix before comparing. If a valid plug-in is missing, verify the OS/format, exact installation folder and rescan settings.")
-y=sec(c,y,"Compatibility and project recall","The plug-in IDs remain unchanged from earlier FRÄS versions. Version 1.2.1 standardizes vendor metadata to Phunkshunz Audio and displays the installed version in the panel. Audio-engine source and licensing logic are unchanged from 1.2.0. Preserve a local copy of any earlier installer and back up your project before updating.")
+y=sec(c,y,"Compatibility and project recall","The plug-in IDs remain unchanged from earlier FRÄS versions. Version 1.2.2 standardizes vendor metadata to Phunkshunz Audio and displays the installed version and improves Swedish/English controls. Audio-engine source and licensing logic are unchanged from 1.2.0. Preserve a local copy of any earlier installer and back up your project before updating.")
 y=sec(c,y,"Install safety","Do not disable operating-system security checks globally. Mac builds are ad-hoc signed and not notarized. Use only a verified official download. The installers make a backup of an existing same-format plug-in before placing the new package. Contact Phunkshunz Audio through phunkshunzaudio.se for help if your host has trouble.")
 assert y>45
 c.showPage();c.save()
@@ -239,17 +241,19 @@ Read the included English manual. Product support: https://phunkshunzaudio.se
             assert p.stat().st_size<=95_000_000
             summary.append({"file":p.name,"size":p.stat().st_size,"sha256":sha(p.read_bytes()),"plugin_payload_sha256":sha(payload),"source_native_zip_sha256":sha(srcpath.read_bytes()),"format":fmt,"os":osname})
 assert len(summary)==7
-(OUT/"QA_PACKAGE.json").write_text(json.dumps({"version":VERSION,"vendor":VENDOR,"source":"native CI artifacts from same commit","ui":"native editor snapshot","limits":"No real DAW listening or notarization claimed","verified":{"VST3_CIDs":sorted(EXPECTED_CIDS),"AU":"Phnk/Fras","CLAP_ID":"com.phunkshunz.fras","ZIP_CRC":True,"plugin_bytes_unchanged":True},"files":summary},indent=2))
+(OUT/"QA_PACKAGE.json").write_text(json.dumps({"version":VERSION,"vendor":VENDOR,"source":"native CI artifacts from same commit","ui":"native English/Swedish editor snapshots; localized control and parameter-state tests","limits":"No real DAW listening or notarization claimed","verified":{"VST3_CIDs":sorted(EXPECTED_CIDS),"AU":"Phnk/Fras","CLAP_ID":"com.phunkshunz.fras","ZIP_CRC":True,"plugin_bytes_unchanged":True},"files":summary},indent=2))
 title="FRÄS — geometric rhythm effects"
 description="Turn incoming audio into syncopated accents with four independently rotating polygon lanes. Every corner triggers an effect; shape counts, rotation, spin, hit conditions, repeatable chaos, fills and kick protection give you precise control over evolving grooves. Use restrained filtering or repeat, comb, crush, delay and time-based transformations. Eight scenes and MIDI performance controls keep the effect playable. Includes English manual and individually packaged native plug-in formats."
-web=f"""# {title}\n\n{description}\n\n## Compatibility\nmacOS universal Intel / Apple Silicon (VST3, CLAP, AU), Windows x64 (VST3, CLAP), Linux x64 (VST3, CLAP). Mac version is ad-hoc signed, not notarized. Valid license required for the full version.\n\n## Version {VERSION}\nVendor metadata standardized and version visible in the panel; existing effect engine and plugin identity preserved. Native build and package checks completed; DAW listening checks remain separate.\n"""
+web=f"""# {title}\n\n{description}\n\n## Compatibility\nmacOS universal Intel / Apple Silicon (VST3, CLAP, AU), Windows x64 (VST3, CLAP), Linux x64 (VST3, CLAP). Mac version is ad-hoc signed, not notarized. Valid license required for the full version.\n\n## Version {VERSION}\nVendor metadata standardized, version visible, and Swedish/English control labels verified; existing effect engine and plugin identity preserved. Native build and package checks completed; DAW listening checks remain separate.\n"""
 payhip=f"""{title}\n\n{description}\n\nVersion {VERSION}\nSeparate ZIPs for each supported OS and format. No need to install every format. Extract the whole zip and follow the enclosed README and English manual.\nLicense key delivered through the existing purchase process. No license keys are included in the packages.\nMac: Intel/Apple Silicon, macOS 11+, ad-hoc signed, not notarized. Windows/Linux: x64.\n"""
 with zipfile.ZipFile(OUT/f"{NAME}_{VERSION}_ALL_FORMATS.zip","w",zipfile.ZIP_STORED) as allz:
     for s in summary: allz.write(OUT/s["file"],s["file"])
     allz.write(manual_path,manual_path.name)
     allz.write(OUT/"QA_PACKAGE.json","QA_PACKAGE.json")
-    allz.write(PANEL,"PAYHIP/FRAS_1.2.1_ACTUAL_UI.png")
-    allz.write(PANEL,"WEBB/FRAS_1.2.1_ACTUAL_UI.png")
+    allz.write(PANEL,"PAYHIP/FRAS_1.2.2_ACTUAL_UI_EN.png")
+    allz.write(PANEL_SV,"PAYHIP/FRAS_1.2.2_ACTUAL_UI_SV.png")
+    allz.write(PANEL,"WEBB/FRAS_1.2.2_ACTUAL_UI_EN.png")
+    allz.write(PANEL_SV,"WEBB/FRAS_1.2.2_ACTUAL_UI_SV.png")
     allz.writestr("PAYHIP/PRODUCT_DESCRIPTION.txt",payhip.encode())
     allz.writestr("WEBB/PRODUCT_DESCRIPTION.md",web.encode())
     allz.writestr("README.txt",("Owner bundle: seven independent customer packages, English manual and PAYHIP/WEBB materials.\nNo license keys are included. Upload the individual customer ZIPs to Payhip, not the owner bundle.\n"+VERSION+"\n").encode())

@@ -141,6 +141,17 @@ public:
     // SIDA: kompakt läge. Ratten till vänster, namn och värde till höger (används i formraderna).
     bool sida = false;
 
+    juce::String displayValue()
+    {
+        auto value = slider.getTextFromValue (slider.getValue());
+        if (sprak::engelska())
+        {
+            if (value.startsWith ("LUGN ")) return "CALM " + value.substring (5);
+            if (value.startsWith (juce::String::fromUTF8 ("STÖK "))) return "MESS " + value.substring (5);
+        }
+        return sprak::tr (value);
+    }
+
     void paint (juce::Graphics& g) override
     {
         using namespace ArmColours;
@@ -153,7 +164,7 @@ public:
             g.drawText (sprak::tr (name), t.removeFromTop (12), juce::Justification::centredLeft, true);
             g.setColour (text);
             g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-            g.drawText (slider.getTextFromValue (slider.getValue()), t, juce::Justification::centredLeft, true);
+            g.drawText (displayValue(), t, juce::Justification::centredLeft, true);
             return;
         }
         auto bottom = r.removeFromBottom (28);
@@ -162,7 +173,7 @@ public:
         g.drawText (sprak::tr (name), bottom.removeFromTop (13), juce::Justification::centred, true);
         g.setColour (text);
         g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
-        g.drawText (slider.getTextFromValue (slider.getValue()), bottom, juce::Justification::centred, true);
+        g.drawText (displayValue(), bottom, juce::Justification::centred, true);
     }
 
     void resized() override
