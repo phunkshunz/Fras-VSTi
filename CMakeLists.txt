@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(FRAS VERSION 1.2.0)
+project(FRAS VERSION 1.2.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,7 +43,7 @@ endif()
 
 set(FRAS_FORMATS "VST3;AU;Standalone;${PHZ_EXTRA_FORMATS}" CACHE STRING "JUCE plugin formats")
 juce_add_plugin(Fras
-    COMPANY_NAME "phunkshunz"
+    COMPANY_NAME "Phunkshunz Audio"
     PRODUCT_NAME "${FRAS_PRODUCT}"
     BUNDLE_ID "${FRAS_BUNDLE}"
     PLUGIN_MANUFACTURER_CODE Phnk

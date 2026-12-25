@@ -1,4 +1,4 @@
-name: FRAS 1.2.0 DSP candidate - seven formats
+name: FRAS 1.2.1 DSP candidate - seven formats
 on:
   push:
     branches: [codex/dsp-1.2.0]
@@ -21,20 +21,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          reuse=true
-          baseline=3cbbb9ca9be2d0189f90b5d7764fa898dc6c7b4f
-          if ! git cat-file -e "$baseline^{commit}"; then
-            reuse=false
-          elif [ -n "$(git diff --name-only "$baseline" HEAD -- . ':(exclude)tools/pack-dsp.py' ':(exclude).github/workflows/codex-dsp.yml')" ]; then
-            reuse=false
-          fi
-          if ! gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17609369810" --jq '.expired == false and .name == "FRAS-WIN-1.2.0" and .workflow_run.id == 51207524665 and .workflow_run.head_sha == "3cbbb9ca9be2d0189f90b5d7764fa898dc6c7b4f"' | grep -qx true; then reuse=false; fi
-          if [ "$reuse" = true ]; then
-            echo 'matrix={"include":[{"platform":"LINUX","runner":"ubuntu-24.04"},{"platform":"OSX","runner":"macos-15-intel"}]}' >> "$GITHUB_OUTPUT"
-          else
-            echo 'matrix={"include":[{"platform":"LINUX","runner":"ubuntu-24.04"},{"platform":"OSX","runner":"macos-15-intel"},{"platform":"WIN","runner":"windows-2022"}]}' >> "$GITHUB_OUTPUT"
-          fi
-          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+          echo 'matrix={"include":[{"platform":"LINUX","runner":"ubuntu-24.04"},{"platform":"OSX","runner":"macos-15-intel"},{"platform":"WIN","runner":"windows-2022"}]}' >> "$GITHUB_OUTPUT"
+          echo "reuse=false" >> "$GITHUB_OUTPUT"
   native:
     needs: plan
     strategy:
@@ -48,7 +36,7 @@ jobs:
         with:
           python-version: '3.12'
       - if: matrix.platform == 'LINUX'
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build gcc g++ libasound2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxtst-dev libxcomposite-dev libxrender-dev libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev pkg-config zip
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build gcc g++ libasound2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxtst-dev libxcomposite-dev libxrender-dev libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev pkg-config zip xvfb xauth
       - name: Configure Linux
         if: matrix.platform == 'LINUX'
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DFRAS_TESTS=ON -DFRAS_FORMATS=VST3
@@ -60,6 +48,9 @@ jobs:
         run: cmake -S . -B build -A x64 -DFRAS_FORMATS=VST3
       - name: Build VST3 and CLAP
         run: cmake --build build --config Release --parallel 3 --target Fras_VST3 Fras_CLAP
+      - name: Validate Linux CLAP factory descriptor
+        if: matrix.platform == 'LINUX'
+        run: python tools/check-clap-vendor.py build/Fras_artefacts/Release/CLAP/FRAS.clap
       - name: Build AU
         if: matrix.platform == 'OSX'
         run: cmake --build build --config Release --parallel 3 --target Fras_AU
@@ -68,11 +59,23 @@ jobs:
         run: |
           cmake --build build --parallel 3 --target FrasEngineTest
           build/FrasEngineTest_artefacts/Release/FrasEngineTest
+      - name: Render actual native product panel at all supported sizes
+        if: matrix.platform == 'LINUX'
+        run: |
+          cmake --build build --parallel 3 --target TelePanelCheck
+          xvfb-run -a -s "-screen 0 2560x1600x24" ./build/TelePanelCheck
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'LINUX'
+        with:
+          name: FRAS-panel-1.2.1
+          path: panel.png
+          if-no-files-found: error
+          retention-days: 90
       - name: Package native binaries
-        run: python tools/pack-dsp.py FRAS Fras 1.2.0 ${{ matrix.platform }}
+        run: python tools/pack-dsp.py FRAS Fras 1.2.1 ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
         with:
-          name: FRAS-${{ matrix.platform }}-1.2.0
+          name: FRAS-${{ matrix.platform }}-1.2.1
           path: packaged/*.zip
           if-no-files-found: error
           retention-days: 30
@@ -83,43 +86,32 @@ jobs:
       actions: read
       contents: write
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          pattern: FRAS-*-1.2.0
+          pattern: FRAS-[LOW]*-1.2.1
           path: downloaded
           merge-multiple: true
       - uses: actions/download-artifact@v4
-        if: needs.plan.outputs.reuse == 'true'
         with:
-          github-token: ${{ github.token }}
-          run-id: 51207524665
-          name: FRAS-WIN-1.2.0
-          path: downloaded
-      - name: Validate three platform files and combine
+          name: FRAS-panel-1.2.1
+          path: panel
+      - name: Build and verify 7 customer packages and owner archive
         run: |
-          python - <<'PY'
-          import zipfile,pathlib
-          p=pathlib.Path("downloaded")
-          files=[p / f"FRAS_{os}_1.2.0.zip" for os in ["OSX","WIN","LINUX"]]
-          for f in files:
-              assert f.exists(), f
-              with zipfile.ZipFile(f) as z:
-                  assert z.testzip() is None
-                  required=[".vst3",".clap"] + ([".component"] if "_OSX_" in f.name else [])
-                  for ext in required:
-                      assert any(ext in p for p in z.namelist()), (f,ext)
-          with zipfile.ZipFile("FRAS_1.2.0_ALL_FORMATS.zip","w",zipfile.ZIP_STORED) as z:
-              for f in files: z.write(f,f.name)
-          PY
+          python -m pip install reportlab pillow
+          curl --retry 3 --fail --location --silent --show-error https://raw.githubusercontent.com/phunkshunz/maskinhallen/f52975ca1e0e7fab5ac1f31409af60ae7a8e3180/brand/logo-ordbild.png -o logo.png
+          python tools/pack-final.py
       - uses: actions/upload-artifact@v4
         with:
-          name: FRAS_1.2.0_ALL_FORMATS
-          path: FRAS_1.2.0_ALL_FORMATS.zip
+          name: FRAS_1.2.1_ALL_FORMATS
+          path: final/*
           if-no-files-found: error
           retention-days: 90
-      - name: Save verified ALL archive as a draft release
-        continue-on-error: true
+      - name: Save verified packages as a distinct draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "fras-dsp-1.2.0-${GITHUB_RUN_ID}" "FRAS_1.2.0_ALL_FORMATS.zip" --draft --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --title "FRAS 1.2.0 — all formats" --notes "Native candidate builds. Mac universal ad-hoc signed, Windows x64, Linux x64. DAW listening checks pending. Not notarized."
+          gh release create "fras-final-1.2.1-${GITHUB_RUN_ID}" final/*.zip final/*.pdf final/QA_PACKAGE.json --draft --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --title "FRAS 1.2.1 — Maskinhallen format packages" --notes "Native candidate builds, exact manufacturer standard, stable identifiers; 7 distinct customer ZIPs and owner archive. Mac universal ad-hoc signed, Windows x64, Linux x64. DAW listening checks pending. Not notarized."

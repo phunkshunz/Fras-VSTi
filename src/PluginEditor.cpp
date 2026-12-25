@@ -678,7 +678,11 @@ public:
         g.drawText (FrasProcessor::isDemo ? sprak::tr ("DEMO · MASKINHALLEN") : sprak::tr ("MASKINHALLEN"), sub.removeFromTop (sub.getHeight() / 2), juce::Justification::bottomLeft);
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.0f));
-        g.drawText (sprak::trU ("geometrisk filtermaskin"), sub, juce::Justification::topLeft);
+        #if defined (JucePlugin_VersionString)
+        g.drawText (sprak::trU ("geometrisk filtermaskin") + juce::String (" · v") + JucePlugin_VersionString, sub, juce::Justification::topLeft);
+       #else
+        g.drawText (sprak::trU ("geometrisk filtermaskin") + juce::String (" · v1.2.1"), sub, juce::Justification::topLeft);
+       #endif
 
         // ram runt hjulet och remsan
         drawPanel (g, wheelArea, "");
