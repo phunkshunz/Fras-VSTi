@@ -8,6 +8,29 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Windows: bygg in C++-runtime i pluginet, så att köparen inte behöver installera något extra
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# Closed-source VST3 replacement lane. Existing verified AU/CLAP bytes are not rebuilt.
+option(PHZ_MIT_VST3_ONLY "Build only VST3 against verified MIT VST3 SDK 3.8.0" ON)
+if(PHZ_MIT_VST3_ONLY)
+    include(FetchContent)
+    if(DEFINED FETCHCONTENT_SOURCE_DIR_JUCE AND NOT "${FETCHCONTENT_SOURCE_DIR_JUCE}" STREQUAL "")
+        message(FATAL_ERROR "MIT VST3 lane requires the exact pinned official archive, not a local override")
+    endif()
+    FetchContent_Declare(JUCE
+        URL https://codeload.github.com/juce-framework/JUCE/tar.gz/e929d107f59a7d14d826236bbe66fcc4ee46fdc8
+        URL_HASH SHA256=80de37d536220c7aefa9fc511d4a506dcf2bafc621ee7c0d7410ddd3ac7998db
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    add_compile_definitions(JUCE_ASIO=0)
+    FetchContent_MakeAvailable(JUCE)
+    set(PHZ_MIT_SDK_DIR "${juce_SOURCE_DIR}/modules/juce_audio_processors_headless/format_types/VST3_SDK")
+    file(SHA256 "${PHZ_MIT_SDK_DIR}/LICENSE.txt" PHZ_SDK_LICENSE_SHA)
+    if(NOT PHZ_SDK_LICENSE_SHA STREQUAL "d6115b263faa1cdf8c7372d70889c833dde1cec95252e7ee93e4f7d599ec96ca")
+        message(FATAL_ERROR "Unexpected VST3 SDK license bytes")
+    endif()
+    file(READ "${PHZ_MIT_SDK_DIR}/pluginterfaces/vst/vsttypes.h" PHZ_SDK_TYPES)
+    if(NOT PHZ_SDK_TYPES MATCHES "VST 3[.]8[.]0")
+        message(FATAL_ERROR "Expected VST3 SDK 3.8.0")
+    endif()
+else()
 # JUCE hämtas automatiskt vid bygget (eller från en lokal mapp med -DFRAS_JUCE_DIR=...)
 if(FRAS_JUCE_DIR)
     add_subdirectory(${FRAS_JUCE_DIR} juce)
@@ -19,6 +42,7 @@ else()
         GIT_TAG 8.0.4
         GIT_SHALLOW ON)
     FetchContent_MakeAvailable(JUCE)
+endif()
 endif()
 
 # Filnamnet är FRAS (utan Ä) så att det funkar överallt. I pluginet heter den FRÄS.
@@ -42,6 +66,11 @@ else()
 endif()
 
 set(FRAS_FORMATS "VST3;AU;Standalone;${PHZ_EXTRA_FORMATS}" CACHE STRING "JUCE plugin formats")
+if(PHZ_MIT_VST3_ONLY)
+    set(FRAS_FORMATS VST3)
+elseif("VST3" IN_LIST FRAS_FORMATS)
+    message(FATAL_ERROR "Legacy pre-MIT VST3 SDK builds are disabled in this migration branch")
+endif()
 juce_add_plugin(Fras
     COMPANY_NAME "Phunkshunz Audio"
     PRODUCT_NAME "${FRAS_PRODUCT}"
@@ -117,6 +146,20 @@ target_compile_definitions(TelePanelCheck PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_IN
 target_link_libraries(TelePanelCheck PRIVATE Fras)
 
 include(FetchContent)
+if(NOT PHZ_MIT_VST3_ONLY)
 FetchContent_Declare(clapjuce GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git GIT_TAG cacbc07d54a86f35c2c4430ab37cdb57b6b746da GIT_SUBMODULES_RECURSE TRUE)
 FetchContent_MakeAvailable(clapjuce)
 clap_juce_extensions_plugin(TARGET Fras CLAP_ID "${FRAS_BUNDLE}" CLAP_FEATURES audio-effect filter)
+endif()
+
+# Preserve the legacy compatibility factory class without introducing foreign IDs.
+if(PHZ_MIT_VST3_ONLY)
+    target_compile_definitions(Fras PUBLIC JUCE_VST3_COMPATIBLE_CLASSES=)
+    add_executable(PhzVst3SdkSmoke tests/Vst3MitSmoke.cpp)
+    target_include_directories(PhzVst3SdkSmoke PRIVATE "${PHZ_MIT_SDK_DIR}")
+    target_compile_definitions(PhzVst3SdkSmoke PRIVATE PHZ_VST3_CLASS_WORD=0x46726173)
+    target_link_libraries(PhzVst3SdkSmoke PRIVATE ${CMAKE_DL_LIBS})
+    if(APPLE)
+        target_link_libraries(PhzVst3SdkSmoke PRIVATE "-framework CoreFoundation")
+    endif()
+endif()
