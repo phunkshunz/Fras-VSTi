@@ -1,0 +1,48 @@
+name: FRAS 1.2.2 MIT VST3 Linux GNU retry - artifact only
+on:
+  push:
+    branches: [dot/fras-vst3-mit-linux-ci]
+permissions:
+  contents: read
+jobs:
+  native:
+    name: ${{ matrix.platform }} VST3 MIT
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: LINUX
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: matrix.platform == 'LINUX'
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang libasound2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxtst-dev libxcomposite-dev libxrender-dev libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev pkg-config zip xvfb xauth
+      - if: matrix.platform == 'LINUX'
+        run: cmake -S . -B build-mit -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_AR=/usr/bin/gcc-ar -DCMAKE_RANLIB=/usr/bin/gcc-ranlib -DPHZ_MIT_VST3_ONLY=ON -DFRAS_DEMO=OFF -DFRAS_TESTS=ON
+      - if: matrix.platform == 'OSX'
+        run: cmake -S . -B build-mit -DCMAKE_BUILD_TYPE=Release '-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DPHZ_MIT_VST3_ONLY=ON -DFRAS_DEMO=OFF
+      - if: matrix.platform == 'WIN'
+        run: cmake -S . -B build-mit -A x64 -DPHZ_MIT_VST3_ONLY=ON -DFRAS_DEMO=OFF
+      - run: cmake --build build-mit --config Release --parallel 3 --target Fras_VST3 PhzVst3SdkSmoke
+      - if: matrix.platform == 'LINUX'
+        shell: bash
+        run: |
+          cmake --build build-mit --parallel 3 --target FrasEngineTest
+          build-mit/FrasEngineTest_artefacts/Release/FrasEngineTest
+      - if: matrix.platform == 'LINUX'
+        run: xvfb-run -a python tools/package-mit-vst3.py --platform LINUX --name FRAS --version 1.2.2 --word 46726173 --base 522fb7601a8a08e46a8448d5b9536715b0210dc5
+      - if: matrix.platform != 'LINUX'
+        run: python tools/package-mit-vst3.py --platform ${{ matrix.platform }} --name FRAS --version 1.2.2 --word 46726173 --base 522fb7601a8a08e46a8448d5b9536715b0210dc5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FRAS-1.2.2-VST3-MIT-${{ matrix.platform }}
+          path: dist-mit/*.zip
+          if-no-files-found: error
+          retention-days: 7
